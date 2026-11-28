@@ -1,3 +1,8 @@
+## v0.12 development — Personalized Discovery Profile (November 28, 2026)
+
+- Added a Taste Map recommendation profile with exact adaptive affinity signals, metadata coverage, evidence-strength labels, artist/genre/mood dimensions, positive/negative filters, artist journal drill-down and discovery-path navigation. Derived from actual local evidence; no new storage.
+- Prepared shared candidate-scoring context once per ranking pass and applied jitter once per artist instead of once per recording. Equal-score recordings use bounded reservoir sampling, so a large catalog cannot amplify random rank bonuses.
+
 ## v0.12 development — Music Duels rivalries and rematches (November 28, 2026)
 
 - Replay finished tournaments with their original entrants, draw, theme and format, using a new ID and zero results. Original history remains intact.
@@ -810,3 +815,7 @@
 ## v0.12 development — Mobile and large-library efficiency (November 28, 2026)
 
 - Indexed loaded track IDs with metadata revision tracking; shared view lookups avoid rebuilding an index for every page. Candidate filtering prepares feed and seed context once per pass. Challenge eligibility is cached by saved-list identity and catalog revision; unrelated views skip challenge pagination. Repeated playback/lyric text updates avoid identical DOM writes. Responsive grid minimums prevent sidebar min-content overflow.
+
+## v0.12 development — Advanced playlist management (November 28, 2026)
+
+- Duplicate playlists with unique names, add all matching saved songs across pages atomically, sort or reverse full membership, and export ordered reference CSVs including unavailable recordings. Playback buttons reflect eligible audio previews; restore comparisons disclose changed playlist order.

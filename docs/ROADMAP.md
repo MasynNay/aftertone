@@ -1,3 +1,5 @@
+**v0.12 personalized discovery profile (November 28, 2026):** Transparent adaptive preference evidence, coverage, direction filters, path counts and navigation; prepared candidate-scoring context and artist-level sampling. No new tracking or persistence. Full CI and real-device performance checks required.
+
 **v0.12 Duels rivalries and rematches (November 28, 2026):** Rematch completed events without overwriting history, track completed recording-level head-to-head records, show previous meetings in ordinary matchups, and export repeated rivalries. No new storage schema. Full CI and live-device checks required.
 
 **v0.12 Achievement Cabinet (November 28, 2026):** 19 dynamic milestones, category progress, accessible filters, next steps and Discovery Passport link. Derived from current retained local evidence; no separate persistence or synthetic listening scores. CI and physical-device checks remain required.
@@ -160,3 +162,5 @@ The older [NEXT_STEPS.md](NEXT_STEPS.md) records ideas from the early prototype 
 **v0.12 adaptive discovery ranking (November 28, 2026):** Local recency and confidence weighted artist, genre and mood signals, mode-aware scoring, distinct-artist candidate cohorts, and same-size graph refresh. No external analytics, new provider contracts or persistence changes. Synthetic checks do not establish real-world recommendation quality.
 
 **v0.12 mobile and large-library efficiency (November 28, 2026):** Indexed track lookup, shared feed context, cached challenge eligibility, view-specific pagination and idempotent playback/lyric text updates. Preserve features and theme layout. Full CI and physical-device benchmarks required.
+
+**v0.12 advanced playlist tools (November 28, 2026):** Full-filter bulk additions, unique playlist duplication, reorder by title/artist/reverse, metadata CSV and backup order comparison. Existing collection, playlist schema and preview behavior preserved. Full CI and physical-device review required.

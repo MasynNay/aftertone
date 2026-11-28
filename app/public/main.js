@@ -32,10 +32,11 @@ import { renderDuels } from './duels-view.js';
 import { pickThemedEntries, tournamentAvailability, tournamentTheme, isMysteryTournament, tournamentStatusLabel } from '/src/tournament-themes.mjs';
 import { normalizeVolume, updateVolumeSetting, toggleMuteSetting } from '/src/volume.mjs';
 import { csvRows } from '/src/csv.mjs';
+import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs';
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
-import {editPersonalPlaylist,personalPlaylists} from '/src/personal-playlists.mjs';
+import {editPersonalPlaylist,personalPlaylists,playlistBulkPlan,personalPlaylistCsv} from '/src/personal-playlists.mjs';
 import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
@@ -290,6 +291,7 @@ let collectionMood = 'all';
 let collectionPage = 1; // Browsing position stays in this tab, not in backup data.
 let collectionRecoveryFlight=null,collectionRecoveryMessage='';
 const collectionRecoveryAttempted=new Set();
+let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
 let recapPeriod='all'; // Read-only recap date range.
 let journalFilter='all',journalPage=1,journalPath='all',journalQuery=''; // Read-only Taste Map browsing.
@@ -1495,7 +1497,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -2856,6 +2858,27 @@ document.addEventListener('click', async (event) => {
       if (returnFocus) restoreDecisionFocus('undo');
       return toast('Last choice undone.');
     }
+    case 'open-discovery-profile': {
+      profileDimension='artists';profileDirection='all';
+      goTo('taste');$('#discovery-profile-heading')?.focus();return;
+    }
+    case 'profile-dimension':
+    case 'profile-direction': {
+      if(view!=='taste')return;
+      const kind=action.dataset.action,value=action.dataset.value;
+      if(kind==='profile-dimension'&&PROFILE_DIMENSIONS.includes(value))profileDimension=value;
+      else if(kind==='profile-direction'&&PROFILE_DIRECTIONS.includes(value))profileDirection=value;
+      else return;
+      render();main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'profile-path': {
+      const mode=action.dataset.mode;
+      if(view!=='taste'||challengeIds.length||!['familiar','balanced','explore'].includes(mode))return;
+      goTo('discover');
+      changeDiscoveryPath(mode);
+      return;
+    }
     case 'open-achievements': {
       achievementFilter='all';goTo('taste');
       $('#achievement-heading')?.focus({preventScroll:true});
@@ -2922,6 +2945,44 @@ document.addEventListener('click', async (event) => {
     case 'saved-playback-repeat': savedPlaybackRepeat=!savedPlaybackRepeat;return updatePlaybackView();
     case 'saved-playback-stop': {
       stopContinuous();main.querySelector('[data-action="saved-playback-start"]')?.focus({preventScroll:true});return;
+    }
+    case 'personal-playlist-copy':
+    case 'personal-playlist-export':
+    case 'personal-playlist-bulk':
+    case 'personal-playlist-reorder': {
+      if(view!=='collection'||progressRestoreBusy)return;
+      const p=personalPlaylists(state).find(p=>p.id===personalPlaylistId);
+      if(!p)return;
+      const kind=action.dataset.action;
+      if(kind==='personal-playlist-export'){
+        const blob=new Blob([personalPlaylistCsv(p,state.favorites,catalog)],{type:'text/csv;charset=utf-8'});
+        const href=URL.createObjectURL(blob),anchor=document.createElement('a');
+        anchor.href=href;anchor.download='aftertone-playlist.csv';
+        document.body.append(anchor);anchor.click();anchor.remove();
+        setTimeout(()=>URL.revokeObjectURL(href),200);return toast('Playlist exported.');
+      }
+      try{
+        let next,newId;
+        if(kind==='personal-playlist-copy'){
+          newId='pl-'+crypto.randomUUID();
+          next=editPersonalPlaylist(state,{type:'duplicate',id:p.id,newId});
+        }else if(kind==='personal-playlist-bulk'){
+          const plan=playlistBulkPlan(state,p,catalog,{query:collectionQuery,sort:collectionSort,genre:collectionGenre,mood:collectionMood});
+          if(!plan.canAdd)return toast('No eligible matching songs, or playlist capacity would be exceeded.');
+          if(!window.confirm('Add '+plan.ids.length+' matching songs across all Collection pages to “'+p.name+'”? Existing songs will stay in their current order.'))return;
+          next=editPersonalPlaylist(state,{type:'add-many',id:p.id,trackIds:plan.ids});
+        }else{
+          if(!['title','artist','reverse'].includes(action.dataset.order))return;
+          if(!window.confirm('Reorder the entire playlist “'+p.name+'”? Your saved Collection will not change.'))return;
+          next=editPersonalPlaylist(state,{type:'reorder',id:p.id,order:action.dataset.order,catalog});
+        }
+        if(next===state)return toast('Playlist is already in that order.');
+        if(!commitSessionChange(next))return;
+        if(newId)personalPlaylistId=newId;
+        personalPlaylistPage=1;render();$('#personal-playlist-status')?.focus({preventScroll:true});
+        toast(newId?'Playlist duplicated.':kind==='personal-playlist-bulk'?'Matching songs added.':'Playlist order saved.');
+      }catch(error){toast(error.message);}
+      return;
     }
     case 'personal-playlist-toggle':
     case 'personal-playlist-remove':

@@ -1270,6 +1270,20 @@ def check_choice_keyboard_focus(browser, base):
         require(page.locator('.journal-entries li').count()==1,
                 "Clearing journal filter lost recorded history")
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        require(page.locator('#discovery-profile-heading').count()==1,
+                'Discovery profile is missing')
+        negative=page.locator('[data-action="profile-direction"][data-value="negative"]')
+        negative.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.profile-signal').count()==0,
+                'A single Keep created negative preference evidence')
+        require(page.evaluate("document.activeElement?.dataset?.value")=="negative",
+                'Profile filters lost keyboard focus')
+        page.locator('[data-action="profile-direction"][data-value="all"]').click()
+        require(page.locator('.profile-signal').count()==1,
+                'Profile did not show the actual artist signal')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Profile browsing changed progress')
         require(page.locator('[data-achievement-id="first-choice"]').count()==1,
                 'First real decision did not unlock the milestone')
         earned=page.locator('[data-action="achievement-filter"][data-filter="earned"]')
@@ -1819,6 +1833,21 @@ def check_large_collection_pagination(browser, base):
           return {favorites:s.favorites,history:s.history};
         }""")=={'favorites':before['favorites'],'history':before['history']},
                 'Playlist editing changed saved songs or votes')
+        page.locator('[data-action="personal-playlist-copy"]').click()
+        require(page.locator('#personal-playlist-rename-name').input_value()=='Night Drive (copy)',
+                'Playlist duplication failed')
+        page.locator('#collection-search').fill('')
+        page.on("dialog",lambda dialog:dialog.accept())
+        page.locator('[data-action="personal-playlist-bulk"]').click()
+        require(page.locator('.personal-playlist-rows li').count()==20,
+                'Bulk addition did not fill the bounded playlist page')
+        copied=page.evaluate("JSON.parse(localStorage.getItem('aftertone:session:v1')).personalPlaylists[1].trackIds")
+        require(len(copied)==123,'Bulk addition did not include all Collection pages')
+        page.locator('[data-action="personal-playlist-reorder"][data-order="reverse"]').click()
+        require(page.evaluate("JSON.parse(localStorage.getItem('aftertone:session:v1')).personalPlaylists[1].trackIds")==copied[::-1],
+                'Whole-playlist reverse did not persist')
+        require(page.evaluate("JSON.parse(localStorage.getItem('aftertone:session:v1')).personalPlaylists[0].trackIds")==original_ids[::-1],
+                'Duplicate editing changed the original playlist')
         require(not errors,'Paginated Collection browser errors: '+'; '.join(errors))
         print(f"PASS {label}: 123 saved songs, 40-card pages, full export, focus, search, Undo")
     except Exception:
