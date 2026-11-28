@@ -31,6 +31,7 @@ import { renderDuels } from './duels-view.js';
 import { pickThemedEntries, tournamentAvailability, tournamentTheme, isMysteryTournament, tournamentStatusLabel } from '/src/tournament-themes.mjs';
 import { normalizeVolume, updateVolumeSetting, toggleMuteSetting } from '/src/volume.mjs';
 import { csvRows } from '/src/csv.mjs';
+import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs';
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
@@ -287,6 +288,7 @@ let collectionMood = 'all';
 let collectionPage = 1; // Browsing position stays in this tab, not in backup data.
 let collectionRecoveryFlight=null,collectionRecoveryMessage='';
 const collectionRecoveryAttempted=new Set();
+let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
 let recapPeriod='all'; // Read-only recap date range.
 let journalFilter='all',journalPage=1,journalPath='all',journalQuery=''; // Read-only Taste Map browsing.
@@ -1488,7 +1490,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -2848,6 +2850,27 @@ document.addEventListener('click', async (event) => {
       render();
       if (returnFocus) restoreDecisionFocus('undo');
       return toast('Last choice undone.');
+    }
+    case 'open-discovery-profile': {
+      profileDimension='artists';profileDirection='all';
+      goTo('taste');$('#discovery-profile-heading')?.focus();return;
+    }
+    case 'profile-dimension':
+    case 'profile-direction': {
+      if(view!=='taste')return;
+      const kind=action.dataset.action,value=action.dataset.value;
+      if(kind==='profile-dimension'&&PROFILE_DIMENSIONS.includes(value))profileDimension=value;
+      else if(kind==='profile-direction'&&PROFILE_DIRECTIONS.includes(value))profileDirection=value;
+      else return;
+      render();main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'profile-path': {
+      const mode=action.dataset.mode;
+      if(view!=='taste'||challengeIds.length||!['familiar','balanced','explore'].includes(mode))return;
+      goTo('discover');
+      changeDiscoveryPath(mode);
+      return;
     }
     case 'open-achievements': {
       achievementFilter='all';goTo('taste');

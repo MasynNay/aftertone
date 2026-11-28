@@ -1270,6 +1270,20 @@ def check_choice_keyboard_focus(browser, base):
         require(page.locator('.journal-entries li').count()==1,
                 "Clearing journal filter lost recorded history")
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        require(page.locator('#discovery-profile-heading').count()==1,
+                'Discovery profile is missing')
+        negative=page.locator('[data-action="profile-direction"][data-value="negative"]')
+        negative.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.profile-signal').count()==0,
+                'A single Keep created negative preference evidence')
+        require(page.evaluate("document.activeElement?.dataset?.value")=="negative",
+                'Profile filters lost keyboard focus')
+        page.locator('[data-action="profile-direction"][data-value="all"]').click()
+        require(page.locator('.profile-signal').count()==1,
+                'Profile did not show the actual artist signal')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Profile browsing changed progress')
         require(page.locator('[data-achievement-id="first-choice"]').count()==1,
                 'First real decision did not unlock the milestone')
         earned=page.locator('[data-action="achievement-filter"][data-filter="earned"]')
