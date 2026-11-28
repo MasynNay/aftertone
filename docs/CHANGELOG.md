@@ -815,3 +815,7 @@
 ## v0.12 development — Advanced playlist management (November 28, 2026)
 
 - Duplicate playlists with unique names, add all matching saved songs across pages atomically, sort or reverse full membership, and export ordered reference CSVs including unavailable recordings. Playback buttons reflect eligible audio previews; restore comparisons disclose changed playlist order.
+
+## v0.12 development — Optional listening session limits (November 28, 2026)
+
+- Set an unlimited or 5/10/20/30 completed-preview limit for automatic discovery. The final card remains available for rating. Manual Play starts a new count after stopping; changing the limit resets the count without starting sound. No timer, persisted settings, fabricated listening history or shared-challenge controls.
