@@ -158,3 +158,5 @@ The older [NEXT_STEPS.md](NEXT_STEPS.md) records ideas from the early prototype 
 **v0.12 preview navigation milestone (November 27, 2026):** Added session-only Auto-advance toggle and neutral Next/Previous controls. Default autoplay remains unchanged, unrated history is bounded and scoped to active feed, and shared challenges remain isolated. Browser/provider rights and physical-device validation remain open.
 
 **v0.12 adaptive discovery ranking (November 28, 2026):** Local recency and confidence weighted artist, genre and mood signals, mode-aware scoring, distinct-artist candidate cohorts, and same-size graph refresh. No external analytics, new provider contracts or persistence changes. Synthetic checks do not establish real-world recommendation quality.
+
+**v0.12 mobile and large-library efficiency (November 28, 2026):** Indexed track lookup, shared feed context, cached challenge eligibility, view-specific pagination and idempotent playback/lyric text updates. Preserve features and theme layout. Full CI and physical-device benchmarks required.
