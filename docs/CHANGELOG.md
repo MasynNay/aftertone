@@ -806,3 +806,7 @@
 
 - Added normalized, recency-weighted and confidence-smoothed artist/genre/mood evidence; search and shared-challenge decisions receive less weight. Familiar, Balanced and Wild Card ranking use different weights without changing hard path eligibility. Search ranking ignores taste affinity.
 - Distinct-artist ranking cohorts reduce catalog-volume bias. Unknown metadata earns no novelty bonus. Related-artist graph accepts fresh membership at its 90-neighbor limit, and liked-artist lanes account for negative evidence.
+
+## v0.12 development — Advanced playlist management (November 28, 2026)
+
+- Duplicate playlists with unique names, add all matching saved songs across pages atomically, sort or reverse full membership, and export ordered reference CSVs including unavailable recordings. Playback buttons reflect eligible audio previews; restore comparisons disclose changed playlist order.

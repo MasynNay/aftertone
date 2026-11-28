@@ -50,7 +50,7 @@ export function collectionFacets(tracks=[],history=[]) {
   return {genres:rankedFacets(genres),moods:rankedFacets(moods),moodById,eventById};
 }
 
-export function collectionPageModel(tracks=[],favoriteIds=[],{
+export function collectionMatchingTracks(tracks=[],favoriteIds=[],{
   query='',sort='recent',page=1,genre='all',mood='all',moodById=null,
 }={}) {
   const normalizedQuery=collectionSearchKey(query);
@@ -72,6 +72,11 @@ export function collectionPageModel(tracks=[],favoriteIds=[],{
     filtered.sort((a,b)=>
       String(a[key]||'').localeCompare(String(b[key]||'')) || recent(a,b));
   } else filtered.sort(recent);
+  return filtered;
+}
+export function collectionPageModel(tracks=[],favoriteIds=[],options={}){
+  const filtered=collectionMatchingTracks(tracks,favoriteIds,options);
+  const {page=1}=options;
   const total=filtered.length;
   const pages=Math.max(1,Math.ceil(total/COLLECTION_PAGE_SIZE));
   const requested=Number.isSafeInteger(page)?page:1;

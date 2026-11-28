@@ -301,6 +301,11 @@ export function compareProgressContents(current,incoming) {
   add('Personal playlists absent from backup',missing(oldLists.map(p=>p.id),nextLists.map(p=>p.id)));
   add('Personal playlist memberships absent from backup',oldLists.reduce((n,p)=>n+missing(p.trackIds,nextById.get(p.id)?.trackIds||[]),0));
   add('Personal playlists renamed in backup',oldLists.filter(p=>nextById.has(p.id)&&nextById.get(p.id).name!==p.name).length);
+  add('Personal playlists reordered in backup',oldLists.filter(p=>{
+    const incoming=nextById.get(p.id);if(!incoming)return false;
+    const shared=new Set(incoming.trackIds),original=new Set(p.trackIds);
+    return JSON.stringify(p.trackIds.filter(id=>shared.has(id)))!==JSON.stringify(incoming.trackIds.filter(id=>original.has(id)));
+  }).length);
   const nextFavorites=new Set(next.favorites);
   add('Saved songs absent from backup',missing(old.favorites,next.favorites));
   const oldMetadata=new Set(old.savedTracks.map(t=>t.id)),nextMetadata=new Set(next.savedTracks.map(t=>t.id));
