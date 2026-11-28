@@ -1,3 +1,8 @@
+## v0.12 development — Music Duels rivalries and rematches (November 28, 2026)
+
+- Replay finished tournaments with their original entrants, draw, theme and format, using a new ID and zero results. Original history remains intact.
+- Completed-event head-to-head records include league, bracket and bronze matches, with repeated matchups, win counts, last results, a bounded rivalry panel and full metadata CSV export. Current non-mystery matchups show prior meetings. No extra backup fields.
+
 ## v0.12 development — Achievement Cabinet (November 28, 2026)
 
 - Added 19 evidence-based milestones across discovery, Collection, Tune Lab and Music Duels, including League and Champions Cup completion. Category progress, filters and a next-milestone link live in Taste Map; the compact Discovery Passport links to the cabinet.

@@ -4651,6 +4651,23 @@ def check_duels_keyboard_continuity(browser, base):
         page.locator('#main-nav button[data-view="duels"]').click()
         require(page.locator('#duel-league-heading').count()==1,
                 'Completed league did not survive reload')
+        original=page.evaluate("""() => JSON.parse(localStorage.getItem('aftertone:duels:v1')).tournaments.at(-1)""")
+        page.locator('#duel-active-event [data-duel-action="rematch"]').click()
+        require(page.locator('#duel-active-event [data-duel-vote]').count()==2,
+                'Rematch did not open a fresh league')
+        require('Previous meetings:' in page.locator('.duel-match-record').inner_text(),
+                'Rematch did not show the previous head-to-head result')
+        for _ in range(6):
+            page.locator('#duel-active-event [data-duel-vote]').first.click()
+        require(page.locator('.duel-rivalry-card').count()>=6,
+                'Completed league rematch did not generate six rivalries')
+        require(page.evaluate("""(prior) => {
+            const events=JSON.parse(localStorage.getItem('aftertone:duels:v1')).tournaments;
+            return JSON.stringify(events.find(t=>t.id===prior.id))===JSON.stringify(prior) &&
+                events.at(-1).id!==prior.id && events.at(-1).status==='complete';
+        }""",original),'Rematch overwrote the original event')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Rematch votes changed listening progress')
         require(not errors,"Duels keyboard browser errors: "+"; ".join(errors))
         print(f"PASS {browser.browser_type.name}: Duels bracket, votes, podium, archive and period focus")
     except Exception:

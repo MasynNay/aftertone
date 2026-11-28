@@ -26,6 +26,7 @@ import {rememberUnratedPreview,previousUnratedPreview,removeUnratedPreview} from
 import { nextDiscoveryRetry } from '/src/discovery/retry-policy.mjs';
 import { eligibleProviders } from '/src/discovery/provider-availability.mjs';
 import { createTournament, voteDuel, nextDuelMatch, availableChampions, podiumTracks, podiumCsv, hallOfFame, hallOfFameCsv, loadDuelStore, saveDuelStore, loadDuelSelection, saveDuelSelection } from '/src/duels.mjs';
+import {createRematch,rivalryCsv} from '/src/duel-rivalries.mjs';
 import { renderDuels } from './duels-view.js';
 import { pickThemedEntries, tournamentAvailability, tournamentTheme, isMysteryTournament, tournamentStatusLabel } from '/src/tournament-themes.mjs';
 import { normalizeVolume, updateVolumeSetting, toggleMuteSetting } from '/src/volume.mjs';
@@ -2367,6 +2368,21 @@ function handleDuelAction(action, id=null) {
       const tracks=pickThemedEntries({themeId,tracks:pool,favoriteIds:state.favorites,size});
       registerTournament(createTournament({id:createDuelId(),name:$('#duel-name')?.value||`${tournamentTheme(themeId).name} · ${new Date().toLocaleDateString()}`,themeId,tracks,format}));
     } catch(error){toast(error.message);}
+    return;
+  }
+  if(action==='export-rivalries') {
+    const blob=new Blob([rivalryCsv(duelTournaments)],{type:'text/csv;charset=utf-8'});
+    const href=URL.createObjectURL(blob);
+    const anchor=document.createElement('a');anchor.href=href;anchor.download='aftertone-rivalries.csv';
+    document.body.append(anchor);anchor.click();anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(href),200);
+    return toast('Rivalry records exported.');
+  }
+  if(action==='rematch') {
+    const original=duelTournaments.find(t=>t.id===id);
+    if(original?.status!=='complete')return;
+    try {registerTournament(createRematch(original,{id:createDuelId()}));}
+    catch(error){toast(error.message);}
     return;
   }
   if(action==='export-hall') {

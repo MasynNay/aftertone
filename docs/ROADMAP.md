@@ -1,3 +1,5 @@
+**v0.12 Duels rivalries and rematches (November 28, 2026):** Rematch completed events without overwriting history, track completed recording-level head-to-head records, show previous meetings in ordinary matchups, and export repeated rivalries. No new storage schema. Full CI and live-device checks required.
+
 **v0.12 Achievement Cabinet (November 28, 2026):** 19 dynamic milestones, category progress, accessible filters, next steps and Discovery Passport link. Derived from current retained local evidence; no separate persistence or synthetic listening scores. CI and physical-device checks remain required.
 
 **v0.12 Music Duels League (November 28, 2026):** Added round-robin competitions, matchday schedules, standings, tie rules, and archive/backup integration alongside unchanged knockout and Champions Cup formats. Full CI and live-device/provider checks remain required.
