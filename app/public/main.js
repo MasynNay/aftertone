@@ -18,7 +18,7 @@ import { artistKey, laneKey, splitSeedLanes } from '/src/discovery/rotation.mjs'
 import { planDiscoveryRequest, explainDiscovery, PATH_DESCRIPTIONS } from '/src/discovery/mode-engine.mjs';
 import { belongsToDiscoveryFeed } from '/src/discovery/queue.mjs';
 import { selectRouteQueue, isActiveRequest } from '/src/discovery/route-session.mjs';
-import { mergeRelatedArtists, interleaveArtistBranches } from '/src/discovery/graph.mjs';
+import { mergeRelatedArtists, interleaveArtistBranches, relatedMembershipChanged } from '/src/discovery/graph.mjs';
 import { createRelatedRequestScope } from '/src/discovery/related-request-scope.mjs';
 import { createPreviewRequestScope } from '/src/discovery/preview-request-scope.mjs';
 import { REFILL_INTERVAL_MS, shouldRefill,countUpcoming,queueStatus } from '/src/discovery/auto-refill.mjs';
@@ -1287,7 +1287,8 @@ function chooseNext() {
   const feed=getFeed();
   const path=routeCandidates();
   const next=selectNext(path.tracks,state.history,state.genre,Math.random,{
-    recentArtists:sessionArtists,artistAppearances,
+    recentArtists:sessionArtists,artistAppearances,discoveryMix:state.discoveryMix,
+    evidenceCatalog:catalog,searching:Boolean(searchQuery),
   });
   current=next ? {...next,seedReason:feed.reasons.get(next.id) ||
     (searchQuery ? 'Your current search · not a lasting preference' : path.reason || PATH_DESCRIPTIONS[state.discoveryMix])} : null;
@@ -1710,7 +1711,7 @@ async function findRelatedForPlaylist(version) {
         if (signal.aborted || !seedActive || version!==seedVersion || !Array.isArray(data.related)) return;
         const next=mergeRelatedArtists(seedRelated,data.related,
           choices.map(a=>a.artist),candidate.artist);
-        if(next.length>seedRelated.length) {
+        if(relatedMembershipChanged(seedRelated,next)) {
           seedRelated=next;
           const feed=getFeed();
           feed.hasMore=true;
@@ -1752,7 +1753,7 @@ async function warmRelatedFromSaved(version) {
       if(signal.aborted || version!==seedVersion || !Array.isArray(data.related)) return;
       const next=mergeRelatedArtists(seedRelated,data.related,
         seedActive?(activeSeedProfile()?.artists.map(x=>x.artist)||[]):[],name);
-      if(next.length<=seedRelated.length) return;
+      if(!relatedMembershipChanged(seedRelated,next)) return;
       seedRelated=next;
       // All path feeds use their own cursor sets; try the newly available
       // neighbors even if a former chart-only feed was exhausted.
@@ -1782,7 +1783,7 @@ async function expandRelatedFromLike(track,version) {
     if(signal.aborted || version!==seedVersion || !Array.isArray(data.related)) return;
     const starters=seedActive ? (activeSeedProfile()?.artists.map(a=>a.artist) || []) : [];
     const next=mergeRelatedArtists(seedRelated,data.related,starters,artist);
-    if(next.length<=seedRelated.length) return;
+    if(!relatedMembershipChanged(seedRelated,next)) return;
     seedRelated=next;
     const feed=getFeed();
     feed.hasMore=true;

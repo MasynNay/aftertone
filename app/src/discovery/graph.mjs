@@ -13,7 +13,7 @@ export function mergeRelatedArtists(existing=[],incoming=[],startingArtists=[],b
   for(const entry of [...incoming,...existing]) {
     const artist=String(entry?.artist||'').trim().slice(0,85);
     const key=artistKey(artist);
-    if(!key || seen.has(key) || /^unknown|various artists$/i.test(artist)) continue;
+    if(!key || seen.has(key) || ['unknown','unknown artist','various artists'].includes(key)) continue;
     const parent=String(entry.because || because || '').trim().slice(0,85);
     result.push({artist,because:parent,source:'Deezer related artists'});
     seen.add(key);
@@ -40,4 +40,12 @@ export function interleaveArtistBranches(related=[],max=64) {
     if(!added) break;
   }
   return result;
+}
+
+/** A full graph may change without increasing in length. Compare actual
+ * artist membership, not counts or incidental response order. */
+export function relatedMembershipChanged(previous=[],next=[]){
+  const keys=list=>new Set(list.map(x=>artistKey(x?.artist)).filter(Boolean));
+  const before=keys(previous),after=keys(next);
+  return before.size!==after.size||[...after].some(key=>!before.has(key));
 }

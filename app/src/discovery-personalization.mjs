@@ -1,5 +1,6 @@
 /** Local-only first-run artist choices and discovery-pool boundaries. */
 import {artistKey} from './discovery/rotation.mjs';
+import {buildPreferenceProfile,knownArtist,affinity} from './discovery/adaptive-ranking.mjs';
 const canonical = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
 
 export function parseFavoriteArtists(value, max=5) {
@@ -27,14 +28,10 @@ export function fromActiveFeed(track, activeIds, source='deezer') {
 
 /** A maximum of a few user-liked artists influences requests, never searches alone. */
 export function likedArtistLanes(history, limit=8) {
-  const counts=new Map();
-  for (const h of history || []) {
-    if (h?.action !== 'like' || typeof h.artist!=='string') continue;
-    const key=artistKey(h.artist);
-    if (!key || ['unknown','unknown artist','various artists'].includes(key)) continue;
-    const existing=counts.get(key) || {artist:h.artist,count:0};
-    existing.count += h.context === 'search' ? 0.5 : 1;
-    counts.set(key,existing);
-  }
-  return [...counts.values()].sort((a,b)=>b.count-a.count).slice(0,limit).map(item=>({artist:item.artist,reason:'Because you kept a song by this artist',weight:Math.min(3,item.count)}));
+  const profile=buildPreferenceProfile(history||[]);
+  const names=new Map();
+  for(const h of profile.events)if(h.action==='like'&&knownArtist(h.artist))names.set(knownArtist(h.artist),h.artist);
+  return [...profile.artists.entries()].filter(([key,row])=>row.keeps>0&&names.has(key))
+    .sort((a,b)=>affinity(b[1])-affinity(a[1])||b[1].likeWeight-a[1].likeWeight)
+    .slice(0,limit).map(([key,row])=>({artist:names.get(key),reason:'Because you kept a song by this artist',weight:Math.min(3,row.likeWeight)}));
 }
