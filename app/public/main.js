@@ -35,7 +35,7 @@ import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs'
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
-import {editPersonalPlaylist,personalPlaylists} from '/src/personal-playlists.mjs';
+import {editPersonalPlaylist,personalPlaylists,playlistBulkPlan,personalPlaylistCsv} from '/src/personal-playlists.mjs';
 import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
@@ -2938,6 +2938,44 @@ document.addEventListener('click', async (event) => {
     case 'saved-playback-repeat': savedPlaybackRepeat=!savedPlaybackRepeat;return updatePlaybackView();
     case 'saved-playback-stop': {
       stopContinuous();main.querySelector('[data-action="saved-playback-start"]')?.focus({preventScroll:true});return;
+    }
+    case 'personal-playlist-copy':
+    case 'personal-playlist-export':
+    case 'personal-playlist-bulk':
+    case 'personal-playlist-reorder': {
+      if(view!=='collection'||progressRestoreBusy)return;
+      const p=personalPlaylists(state).find(p=>p.id===personalPlaylistId);
+      if(!p)return;
+      const kind=action.dataset.action;
+      if(kind==='personal-playlist-export'){
+        const blob=new Blob([personalPlaylistCsv(p,state.favorites,catalog)],{type:'text/csv;charset=utf-8'});
+        const href=URL.createObjectURL(blob),anchor=document.createElement('a');
+        anchor.href=href;anchor.download='aftertone-playlist.csv';
+        document.body.append(anchor);anchor.click();anchor.remove();
+        setTimeout(()=>URL.revokeObjectURL(href),200);return toast('Playlist exported.');
+      }
+      try{
+        let next,newId;
+        if(kind==='personal-playlist-copy'){
+          newId='pl-'+crypto.randomUUID();
+          next=editPersonalPlaylist(state,{type:'duplicate',id:p.id,newId});
+        }else if(kind==='personal-playlist-bulk'){
+          const plan=playlistBulkPlan(state,p,catalog,{query:collectionQuery,sort:collectionSort,genre:collectionGenre,mood:collectionMood});
+          if(!plan.canAdd)return toast('No eligible matching songs, or playlist capacity would be exceeded.');
+          if(!window.confirm('Add '+plan.ids.length+' matching songs across all Collection pages to “'+p.name+'”? Existing songs will stay in their current order.'))return;
+          next=editPersonalPlaylist(state,{type:'add-many',id:p.id,trackIds:plan.ids});
+        }else{
+          if(!['title','artist','reverse'].includes(action.dataset.order))return;
+          if(!window.confirm('Reorder the entire playlist “'+p.name+'”? Your saved Collection will not change.'))return;
+          next=editPersonalPlaylist(state,{type:'reorder',id:p.id,order:action.dataset.order,catalog});
+        }
+        if(next===state)return toast('Playlist is already in that order.');
+        if(!commitSessionChange(next))return;
+        if(newId)personalPlaylistId=newId;
+        personalPlaylistPage=1;render();$('#personal-playlist-status')?.focus({preventScroll:true});
+        toast(newId?'Playlist duplicated.':kind==='personal-playlist-bulk'?'Matching songs added.':'Playlist order saved.');
+      }catch(error){toast(error.message);}
+      return;
     }
     case 'personal-playlist-toggle':
     case 'personal-playlist-remove':

@@ -1833,6 +1833,21 @@ def check_large_collection_pagination(browser, base):
           return {favorites:s.favorites,history:s.history};
         }""")=={'favorites':before['favorites'],'history':before['history']},
                 'Playlist editing changed saved songs or votes')
+        page.locator('[data-action="personal-playlist-copy"]').click()
+        require(page.locator('#personal-playlist-rename-name').input_value()=='Night Drive (copy)',
+                'Playlist duplication failed')
+        page.locator('#collection-search').fill('')
+        page.on("dialog",lambda dialog:dialog.accept())
+        page.locator('[data-action="personal-playlist-bulk"]').click()
+        require(page.locator('.personal-playlist-rows li').count()==20,
+                'Bulk addition did not fill the bounded playlist page')
+        copied=page.evaluate("JSON.parse(localStorage.getItem('aftertone:session:v1')).personalPlaylists[1].trackIds")
+        require(len(copied)==123,'Bulk addition did not include all Collection pages')
+        page.locator('[data-action="personal-playlist-reorder"][data-order="reverse"]').click()
+        require(page.evaluate("JSON.parse(localStorage.getItem('aftertone:session:v1')).personalPlaylists[1].trackIds")==copied[::-1],
+                'Whole-playlist reverse did not persist')
+        require(page.evaluate("JSON.parse(localStorage.getItem('aftertone:session:v1')).personalPlaylists[0].trackIds")==original_ids[::-1],
+                'Duplicate editing changed the original playlist')
         require(not errors,'Paginated Collection browser errors: '+'; '.join(errors))
         print(f"PASS {label}: 123 saved songs, 40-card pages, full export, focus, search, Undo")
     except Exception:
