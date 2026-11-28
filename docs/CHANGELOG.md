@@ -801,3 +801,8 @@
 - Continuous listening stays on by default; an in-card Auto-advance switch offers single-preview listening without changing saved preferences or starting sound.
 - Next without rating and Previous unrated enable neutral navigation in the active feed. Completed clips are remembered in a bounded 20-ID session list, never converted to votes. Shared challenges remain ordered and unchanged; broken clips are not offered as successful previews.
 - Keyboard focus returns to the restored Play control, and short ended previews can replay. Unit and simulated browser tests cover single-mode end, neutral navigation, no data writes and restoring continuous playback.
+
+## v0.12 development — Adaptive discovery ranking (November 28, 2026)
+
+- Added normalized, recency-weighted and confidence-smoothed artist/genre/mood evidence; search and shared-challenge decisions receive less weight. Familiar, Balanced and Wild Card ranking use different weights without changing hard path eligibility. Search ranking ignores taste affinity.
+- Distinct-artist ranking cohorts reduce catalog-volume bias. Unknown metadata earns no novelty bonus. Related-artist graph accepts fresh membership at its 90-neighbor limit, and liked-artist lanes account for negative evidence.

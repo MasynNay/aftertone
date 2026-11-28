@@ -1,5 +1,6 @@
 /** Pure recommendation and taste-modeling functions. No access to DOM or storage. */
 import { artistKey, chooseListeningLane } from './discovery/rotation.mjs';
+import {buildPreferenceProfile,knownArtist,rankedArtistCohort} from './discovery/adaptive-ranking.mjs';
 import {MAX_HISTORY,addCollectionTracks} from './collection-capacity.mjs';
 
 export const MOODS = ['Bright', 'Warm', 'Dreamy', 'Intense', 'Reflective', 'Hopeful', 'Bold', 'Focused', 'Mysterious'];
@@ -54,33 +55,23 @@ export function computeTaste(history, catalog) {
  * `random` can be injected so tests are deterministic.
  */
 export function selectNext(catalog, history, genre = 'all', random = Math.random, options = {}) {
-  const seen = new Set(history.map((event) => event.id));
-  const pool = catalog.filter((track) => !seen.has(track.id) && (genre === 'all' || track.genre === genre));
+  const seen = new Set(history.filter(event=>event?.id&&['like','pass'].includes(event.action)).map(event=>event.id));
+  const pool = catalog.filter((track) => track?.id && !seen.has(track.id) && (genre === 'all' || track.genre === genre));
   if (!pool.length) return null;
-  const taste = computeTaste(history, catalog);
-  const preference = new Map(taste.genres);
-  const moodPreference = new Map(taste.moods);
+  const profile = buildPreferenceProfile(history, options?.evidenceCatalog || catalog);
   const seedArtists = new Set((options?.seedArtists || []).map(artistKey));
   const relatedArtists = new Set((options?.relatedArtists || []).map(artistKey));
   const recentShown = (options?.recentArtists || []).slice(-4).map(artistKey).filter(Boolean);
   const artistAppearances = options?.artistAppearances || {};
   // Two passes of an artist with no corresponding Keep is a meaningful
   // negative signal. Deprioritize that artist when alternatives exist.
-  const artistActions = new Map();
-  for (const event of history) {
-    const key=artistKey(event.artist);
-    if (!key) continue;
-    const counts=artistActions.get(key) || {likes:0,passes:0};
-    if(event.action==='like') counts.likes++;
-    if(event.action==='pass') counts.passes++;
-    artistActions.set(key,counts);
-  }
+  const artistActions = profile.artists;
   // Hard preference for different artists, before applying soft taste scores.
   // A hundred tracks by one seed must not overpower five tracks by new artists.
   let candidates = pool;
   const acceptable=candidates.filter(t=>{
-    const counts=artistActions.get(artistKey(t.artist));
-    return !counts || counts.likes>0 || counts.passes<2;
+    const counts=artistActions.get(knownArtist(t.artist));
+    return options?.searching || !counts || counts.keeps>0 || counts.passes<2;
   });
   if (acceptable.length) candidates=acceptable;
   const different = candidates.filter(t => !recentShown.includes(artistKey(t.artist)));
@@ -97,35 +88,10 @@ export function selectNext(catalog, history, genre = 'all', random = Math.random
     const underCap = candidates.filter(t => (artistAppearances[artistKey(t.artist)] || 0) <= minimum + 1);
     if (underCap.length) candidates = underCap;
   }
-  // Artist search does not change this profile. Only deliberate Keep/Pass decisions do.
-  const artistLikes = new Map();
-  for (const event of history) {
-    if (!event.artist) continue;
-    const name = event.artist.toLowerCase();
-    const weight = (event.context === 'search' ? .5 : 1) * (event.action === 'like' ? 1 : -.5);
-    artistLikes.set(name, (artistLikes.get(name) || 0) + weight);
-  }
-  const recent = history.slice(-6).map(e => e.artist?.toLowerCase()).filter(Boolean);
-  const recentGenres = history.slice(-6).map(e => e.genre).filter(Boolean);
-  const scored = candidates.map(track => {
-    const genreBonus = Math.max(-3, Math.min(6, preference.get(track.genre) ?? 0)) * .22;
-    const moodBonus = Math.max(-3, Math.min(6, moodPreference.get(track.mood) ?? 0)) * .15;
-    const newGenreBonus = preference.has(track.genre) ? 0 : 1.7;
-    const artistName = String(track.artist || '').toLowerCase();
-    const artistBonus = Math.max(-2,Math.min(3,artistLikes.get(artistName) || 0)) * .7;
-    const repetitionPenalty = recent.includes(artistName) ? -5 : 0;
-    const genreStreak = recentGenres.length >= 4 && recentGenres.slice(-4).every(g => g===track.genre) ? -2.8 : 0;
-    // Chosen onboarding seeds inform the feed, but not enough to eliminate exploration.
-    const seedBonus = 0; // Starting artists shape related-artist requests, not track-ranking bias.
-    // Deezer's rank is a light popularity signal, not a guarantee of quality.
-    // Use a logarithm so popularity cannot overpower the listener's choices.
-    const popularityBonus = track.rank > 0 ? Math.max(0,Math.min(1.8,(Math.log10(track.rank)-3)*.55)) : 0;
-    const exploration = random() * 7;
-    return {track,score:genreBonus+moodBonus+newGenreBonus+artistBonus+repetitionPenalty+genreStreak+seedBonus+popularityBonus+exploration};
-  });
-  scored.sort((a, b) => b.score - a.score);
-  // Sampling from the top cohort retains exploration, rather than lockstep ordering.
-  return scored[Math.floor(random() * Math.min(4, scored.length))].track;
+  const cohort=rankedArtistCohort(candidates,profile,{...options,mode:options.discoveryMix||'balanced'},random);
+  if(!cohort.length)return null;
+  const draw=Math.max(0,Math.min(.999999,Number(random())||0));
+  return cohort[Math.floor(draw*cohort.length)].track;
 }
 
 export function recordChoice(state, { id, action, recognized = null, correct = null, mood = null, genre = null, artist = null, title = null, context = 'discovery', route = 'balanced', at = Date.now() }) {
