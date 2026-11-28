@@ -37,7 +37,8 @@ test('artist cohort is independent of catalog volume and excludes repeat decisio
  const p=buildPreferenceProfile([]);
  const cohort=rankedArtistCohort(pool,p,{},()=>0);
  assert.equal(cohort.length,3);assert.equal(new Set(cohort.map(x=>x.track.artist)).size,3);
- assert.equal(selectNext(pool,[{id:'a0',action:'pass'}],'all',()=>0).id,'a1');
+ assert.equal(selectNext(pool,[{id:'a0',action:'pass'}],'all',()=>0).id,'b','negative evidence on the known artist favors a different voice');
+ assert.equal(selectNext(pool.slice(0,100),[{id:'a0',action:'pass'}],'all',()=>0).id,'a1','fallback still excludes the rated recording');
 });
 test('full graph accepts new neighbors at the same size and ignores reordered duplicates',()=>{
  const initial=Array.from({length:90},(_,i)=>({artist:'Artist '+i}));
