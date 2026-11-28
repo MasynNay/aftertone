@@ -108,8 +108,9 @@ test('phone music controls expose touch-friendly sizes without hiding six naviga
 
 test('scripted scroll targets obey the user reduced-motion preference',()=>{
   assert.match(main,/function motionSafeScroll\(\) \{\s*return matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth';/);
-  assert.equal((main.match(/scrollIntoView\(\{behavior:motionSafeScroll\(\)/g)||[]).length,3,
-    'Search, listening passport and Duels must each use the motion-aware helper');
+  assert.equal((main.match(/scrollIntoView\(\{behavior:motionSafeScroll\(\)/g)||[]).length,4,
+    'Search, listening passport, Duels and Achievement Cabinet must use the motion-aware helper');
+  assert.match(main,/\$\('#achievement-heading'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
   assert.doesNotMatch(main,/scrollIntoView\(\{behavior:'smooth'/,
     'Do not force smooth scrolling when the OS requests reduced motion');
 });
