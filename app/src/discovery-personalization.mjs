@@ -28,10 +28,18 @@ export function fromActiveFeed(track, activeIds, source='deezer') {
 
 /** A maximum of a few user-liked artists influences requests, never searches alone. */
 export function likedArtistLanes(history, limit=8) {
-  const profile=buildPreferenceProfile(history||[]);
-  const names=new Map();
-  for(const h of profile.events)if(h.action==='like'&&knownArtist(h.artist))names.set(knownArtist(h.artist),h.artist);
+  // Older callers may supply only an artist and a choice, rather than a
+  // retained track ID. Keep that helper contract while the app supplies IDs.
+  const events=(history||[]).filter(Boolean).map((h,i)=>({...h,id:h.id||'legacy-lane:'+i}));
+  const profile=buildPreferenceProfile(events);
+  const names=new Map(),weights=new Map();
+  for(const h of profile.events){
+    const key=knownArtist(h.artist);
+    if(h.action!=='like'||!key)continue;
+    if(!names.has(key))names.set(key,h.artist);
+    weights.set(key,(weights.get(key)||0)+(h.context==='search'?.5:h.context==='challenge'?.35:1));
+  }
   return [...profile.artists.entries()].filter(([key,row])=>row.keeps>0&&names.has(key))
     .sort((a,b)=>affinity(b[1])-affinity(a[1])||b[1].likeWeight-a[1].likeWeight)
-    .slice(0,limit).map(([key,row])=>({artist:names.get(key),reason:'Because you kept a song by this artist',weight:Math.min(3,row.likeWeight)}));
+    .slice(0,limit).map(([key])=>({artist:names.get(key),reason:'Because you kept a song by this artist',weight:Math.min(3,weights.get(key))}));
 }
