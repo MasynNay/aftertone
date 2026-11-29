@@ -234,3 +234,12 @@ Upon committing, confirm GitHub Actions succeeds and have user hard-refresh `htt
 - Workflow `46293383215` failed at Chromium 390px after the first text-scroll approach. Workflow `46294526654` also failed at Chromium 390px with `A deliberate horizontal drag did not show feedback` after the dynamic-sampling approach. Commit `ab14bb8` triggered a new CI run; do not call the fix verified until Chromium and Firefox both pass. Local Node/browser execution was not available in this run.
 - PR #122 already contains the v0.12 feature, unit coverage, changelog entry and roadmap note. No README screenshot change is warranted for this test-only adjustment. Do not publish a release from this branch.
 - Issues #2 (real Deezer outage/preview verification) and #3 (provider/music/artwork permissions) remain open. CI fixtures are mocked; no real Deezer playback, provider authorization, artwork license or lyrics permission was tested. PR #121 and #122 are the only open PRs observed at this checkpoint.
+
+
+## v0.12 swipe-pointer browser helper follow-up — November 29, 2026
+
+- PR #122's latest workflow run [46295010748](https://github.com/MasynNay/aftertone/actions/runs/46295010748) passed npm run check and the static build, but Chromium failed in the 320px swipe-pointer scenario at the deliberate-drag feedback assertion. The 390px swipe checks and the rest of the 320px application smoke passed.
+- The uploaded failure capture showed the track identity text selected during the final drag. The test helper's generic card-area sampling could choose text on the short viewport, so the pointer exercise was not consistently starting on a neutral surface.
+- Follow-up changes prefer the non-interactive side margin of .record-visual for the swipe origin, falling back to the existing visible-card sampling for alternate layouts. This changes test targeting only; the production swipe handler and user-facing listening feature are untouched.
+- Local clone/npm execution remains blocked by GitHub DNS resolution in this environment. The updated PR must pass its Chromium and Firefox Actions checks before the preview-budget change is considered verified or merge-ready. No release is published.
+- Issues #2 and #3 remain open: simulated provider fixtures do not establish live Deezer playback or media permissions.

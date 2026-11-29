@@ -2618,6 +2618,22 @@ def check_swipe_pointer_safety(browser, base, width):
         found=page.evaluate("""(fromRight) => {
           const card=document.querySelector('#listening-card');
           const r=card.getBoundingClientRect();
+          // Prefer the non-interactive side margin of the record visual. On a
+          // short phone viewport, arbitrary card sampling can land on the
+          // title and select text instead of exercising the swipe gesture.
+          const visual=card.querySelector('.record-visual');
+          const visualRect=visual?.getBoundingClientRect();
+          if(visualRect && visualRect.width>48 && visualRect.height>48) {
+            const x=fromRight?visualRect.right-18:visualRect.left+18;
+            for(const fraction of [.5,.35,.65]) {
+              const y=visualRect.top+visualRect.height*fraction;
+              if(x<5 || x>innerWidth-5 || y<35 || y>innerHeight-35)continue;
+              const hit=document.elementFromPoint(x,y);
+              if(card.contains(hit) &&
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
+                return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
+            }
+          }
           const xs=fromRight
             ? [r.right-45,r.right-65,r.right-30,r.left+r.width*.68,r.left+r.width*.5]
             : [r.left+45,r.left+65,r.left+30,r.left+r.width*.32,r.left+r.width*.5];
