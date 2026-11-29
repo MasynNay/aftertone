@@ -1,4 +1,16 @@
-# AFTERTONE development checkpoint — 2026-11-07
+# AFTERTONE development checkpoint — maintained through 2026-11-29
+
+# Current working state — November 29, 2026
+
+- Main before these documentation changes: `65802d9c3f90bc998a543e9e4260e832cc400028` (PR #120). Keystoria is not part of this work.
+- PR #121 (`feat/mobile-render-efficiency-20261128`) remains open; workflow `46191823986` completed successfully.
+- PR #122 (`feat/listening-session-limits-20261128`) remains open. The first browser run passed Node/static build but failed the 320px swipe-origin helper. The first text-scroll follow-up then failed at 390px with no drag feedback; commit `46e8f823110b834bf047a54c3c5f6aa9154880d9` now retains the original card scroll and samples the full visible card area, with identity text only as an extra candidate when already visible. Latest workflow `46294526654` is in progress; do not claim browser validation green until Chromium and Firefox pass.
+- PR #123 (`docs/provider-rights-inventory-20261129`) is open at `89c3c185366aa91f0c2609e83d0997b6f9a12ff6`. It updates `docs/CREDITS_AND_LICENSING.md`, README, architecture, roadmap and this checkpoint with deployment-specific provider scope and official terms references. Issue #3 received status comment `7260392377`. This is an engineering inventory, not a license or legal clearance.
+- Rights-audit commits: `5c0c094ad823a0f4c6a001bb1ea99cdedad10837` (provider inventory), `4412cbe823232bc65c4083c5eafa01d79581b7c4` (README link), `18e7bf7e000a26e0f33cc908a8c0bca6868a4afd` (architecture modes), `441048f5a281c4dd97b0256b9173ebf37c90dbba` (roadmap status), `89c3c185366aa91f0c2609e83d0997b6f9a12ff6` (checkpoint and PR status).
+- No written Deezer approval, LRCLIB lyric-display license or complete Audius/Jamendo/Commons/artwork clearance is recorded. Keep issue #3 open; API access, track visibility, attribution and a disclaimer are not blanket permission. The official Deezer developer terms PDF has no clear revision date in its extracted text and needs direct confirmation with Deezer.
+- No release was published, no production provider playback was tested, and no media rights were granted or verified by this work.
+
+
 
 ## Why this recovery exists
 

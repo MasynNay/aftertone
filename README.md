@@ -92,7 +92,7 @@ Have a feature idea or found an issue? [Open a GitHub issue](https://github.com/
 
 ## Third-party audio and privacy
 
-AFTERTONE is independent and is not affiliated with or endorsed by Deezer. It requests third-party catalog metadata and short previews when available; neither API access nor the MIT software license grants music distribution or performance rights. Rights holders retain ownership of their content. The project does not bundle or redistribute copyrighted recordings.
+AFTERTONE is independent and is not affiliated with or endorsed by Deezer. It requests third-party catalog metadata and short previews when available; neither API access nor the MIT software license grants music distribution or performance rights. Rights holders retain ownership of their content. The project does not bundle or redistribute copyrighted recordings. See [third-party media rights and provider inventory](docs/CREDITS_AND_LICENSING.md) for the different public and local provider surfaces and unresolved permissions.
 
 The public app needs no user account. Local collections and game state are stored in the user's browser. A new browser, private session or cleared local storage may start with an empty collection; use the app's progress backup for portability. Availability of live providers or synchronized lyrics is not guaranteed.
 
