@@ -243,3 +243,11 @@ Upon committing, confirm GitHub Actions succeeds and have user hard-refresh `htt
 - Follow-up changes prefer the non-interactive side margin of .record-visual for the swipe origin, falling back to the existing visible-card sampling for alternate layouts. This changes test targeting only; the production swipe handler and user-facing listening feature are untouched.
 - Local clone/npm execution remains blocked by GitHub DNS resolution in this environment. The updated PR must pass its Chromium and Firefox Actions checks before the preview-budget change is considered verified or merge-ready. No release is published.
 - Issues #2 and #3 remain open: simulated provider fixtures do not establish live Deezer playback or media permissions.
+
+
+## v0.12 swipe text-selection regression — November 29, 2026
+
+- Workflow [46296039248](https://github.com/MasynNay/aftertone/actions/runs/46296039248) passed all 557 Node tests and the static build, but Chromium still failed at the 320px deliberate-swipe feedback assertion. The updated failure screenshot continued to show selected track-title text; preferring the record-visual margin alone did not eliminate the browser's selection behavior on the short layout.
+- The production swipe handler now marks the card with a temporary `swipe-pending` class at primary pointerdown and removes it in the shared gesture cleanup. CSS disables text selection only while that pointer gesture is active, preserving normal text selection outside a swipe. Controls remain excluded from gesture start, and the existing `touch-action: pan-y` keeps vertical page scrolling available.
+- Browser smoke now asserts that the pointerdown guard is active, the deliberate drag receives feedback, pointer cancellation clears the guard, and a below-threshold horizontal drag does not select text or create a vote. The neutral record-visual origin remains as a test reliability improvement.
+- Local clone/npm execution remains blocked by GitHub DNS resolution. Require fresh Chromium and Firefox Actions success before merging. No release is published; real Deezer playback and provider/media permissions remain unverified (#2/#3).

@@ -3396,7 +3396,7 @@ function clearSwipeGesture(pointerId=null) {
   if (!gesture || (pointerId!==null && gesture.pointer!==pointerId)) return null;
   pointerStart=null;
   const card=gesture.card;
-  card.classList.remove('dragging');
+  card.classList.remove('dragging','swipe-pending');
   card.style.transform='';
   card.querySelector('#decision-stamp')?.style.removeProperty('opacity');
   if (card.hasPointerCapture?.(gesture.pointer)) {
@@ -3422,6 +3422,8 @@ main.addEventListener('pointerdown', (event) => {
       event.target.closest('button, input, select, textarea, label, a, [data-volume-slider]')) return;
   pointerStart={x:event.clientX,y:event.clientY,pointer:event.pointerId,
     card,trackId:current.id};
+  // Suppress accidental text selection only while this pointer gesture is active.
+  card.classList.add('swipe-pending');
   try {card.setPointerCapture?.(event.pointerId);} catch {}
 });
 main.addEventListener('pointermove', (event) => {

@@ -544,6 +544,13 @@ h1 em {
   transition: transform .16s;
 }
 
+/* A swipeable card should not select its track copy while a pointer is down. */
+.listening-card.swipe-pending,
+.listening-card.swipe-pending * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .listening-card::before {
   content: '';
   position: absolute;

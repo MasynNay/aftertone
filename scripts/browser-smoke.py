@@ -2742,8 +2742,11 @@ def check_swipe_pointer_safety(browser, base, width):
         require(not page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging') || Boolean(card.style.transform)"),
             "Vertical scroll gesture left stale swipe animation")
+        page.evaluate("window.getSelection()?.removeAllRanges()")
         drag(59,0)
         require(progress()==before,"Below-threshold horizontal drag rated a song")
+        require(page.evaluate("() => !window.getSelection() || window.getSelection().isCollapsed"),
+                "Horizontal card movement selected track text")
 
         # Cancel a genuine, primary mouse drag by simulating a browser pointer
         # cancellation (as happens when the OS takes over touch scrolling).
@@ -2755,6 +2758,9 @@ def check_swipe_pointer_safety(browser, base, width):
         }""")
         page.mouse.move(x,y)
         page.mouse.down()
+        require(page.locator("#listening-card").evaluate(
+            "(card)=>card.classList.contains('swipe-pending')"),
+            "Primary pointerdown did not activate the swipe selection guard")
         page.mouse.move(x+105,y,steps=6)
         require(page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging')"),
@@ -2767,8 +2773,8 @@ def check_swipe_pointer_safety(browser, base, width):
         page.mouse.up()
         require(progress()==before,"Canceled drag recorded a listening vote")
         require(page.locator("#listening-card").evaluate(
-            "(card)=>!card.classList.contains('dragging') && !card.style.transform"),
-            "Pointer cancellation left a transformed card")
+            "(card)=>!card.classList.contains('dragging') && !card.classList.contains('swipe-pending') && !card.style.transform"),
+            "Pointer cancellation left a transformed card or selection guard")
 
         # Pointer capture keeps the release reliable even just outside the
         # card's right edge, while still counting exactly one intentional Keep.
