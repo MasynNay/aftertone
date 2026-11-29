@@ -2597,18 +2597,30 @@ def check_swipe_pointer_safety(browser, base, width):
 
     def anchor(from_right=False):
         card=page.locator("#listening-card")
+        # A neutral drag removes its inline transform, then CSS transitions the
+        # card back to rest. Wait for that transition before sampling a point;
+        # otherwise a point found under the moving card can be stale by the
+        # time Playwright sends pointerdown.
+        page.wait_for_function("""() => {
+          const card=document.querySelector('#listening-card');
+          if(!card || card.classList.contains('dragging')) return false;
+          const value=getComputedStyle(card).transform;
+          if(value==='none') return true;
+          const m=new DOMMatrixReadOnly(value);
+          return Math.abs(m.m41)<.5 && Math.abs(m.m42)<.5 &&
+            Math.abs(m.a-1)<.01 && Math.abs(m.d-1)<.01 &&
+            Math.abs(m.b)<.01 && Math.abs(m.c)<.01;
+        }""",timeout=TIMEOUT)
         card.scroll_into_view_if_needed(timeout=TIMEOUT)
-        # After a neutral drag, CSS briefly animates the card back to rest.
-        # The optional session controls can make the card taller than a short
-        # phone viewport, so sample the visible card area rather than assuming
+        # Optional session controls can make the card taller than a short
+        # phone viewport, so sample the visible card area instead of assuming
         # a handful of fixed offsets from its top will include safe text.
         found=page.evaluate("""(fromRight) => {
           const card=document.querySelector('#listening-card');
           const r=card.getBoundingClientRect();
-          const edge=fromRight
+          const xs=fromRight
             ? [r.right-45,r.right-65,r.right-30,r.left+r.width*.68,r.left+r.width*.5]
             : [r.left+45,r.left+65,r.left+30,r.left+r.width*.32,r.left+r.width*.5];
-          const xs=edge;
           const ys=[];
           const top=Math.max(r.top+18,35);
           const bottom=Math.min(r.bottom-18,innerHeight-35);
@@ -2620,7 +2632,7 @@ def check_swipe_pointer_safety(browser, base, width):
           const identityRect=identity?.getBoundingClientRect();
           if(identityRect && identityRect.width && identityRect.height &&
              identityRect.bottom>=35 && identityRect.top<=innerHeight-35)
-            ys.unshift(identityRect.top+identityRect.height/2);
+            ys.push(identityRect.top+identityRect.height/2);
           // Keep the original probes as a fallback for alternate card layouts.
           ys.push(r.top+85,r.top+115,r.top+180,r.top+240,r.top+45);
           for(const y of [...new Set(ys.map(Math.round))]) {
@@ -2629,7 +2641,7 @@ def check_swipe_pointer_safety(browser, base, width):
               if(x<5 || x>innerWidth-5)continue;
               const hit=document.elementFromPoint(x,y);
               if(card.contains(hit) &&
-                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable]'))
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
                 return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
             }
           }
