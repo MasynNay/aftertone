@@ -2597,7 +2597,15 @@ def check_swipe_pointer_safety(browser, base, width):
 
     def anchor(from_right=False):
         card=page.locator("#listening-card")
-        card.scroll_into_view_if_needed(timeout=TIMEOUT)
+        # The card can be taller than a short phone viewport after optional
+        # session controls are added. Bring its noninteractive identity copy
+        # into view first; probing only fixed offsets from the card top can
+        # otherwise inspect artwork/buttons and miss every safe swipe origin.
+        identity=page.locator("#listening-card .track-identity p")
+        if identity.count():
+            identity.first.scroll_into_view_if_needed(timeout=TIMEOUT)
+        else:
+            card.scroll_into_view_if_needed(timeout=TIMEOUT)
         # After a neutral drag, CSS briefly animates the card back to rest.
         # Probe the actual element under several well-inset points instead of
         # blindly clicking a stale box edge during that transition.
@@ -2606,9 +2614,20 @@ def check_swipe_pointer_safety(browser, base, width):
           const r=card.getBoundingClientRect();
           const xs=fromRight?[r.right-45,r.right-65,r.right-30]:
                               [r.left+45,r.left+65,r.left+30];
-          const ys=[r.top+85,r.top+115,r.top+180,r.top+240,r.top+45];
-          for(const y of ys) {
-            if(y<35 || y>innerHeight-95)continue;
+          const identity=card.querySelector('.track-identity p');
+          const identityRect=identity?.getBoundingClientRect();
+          const ys=identityRect && identityRect.width && identityRect.height
+            ? [identityRect.top+identityRect.height/2] : [];
+          const top=Math.max(r.top+18,35);
+          const bottom=Math.min(r.bottom-18,innerHeight-35);
+          if(bottom>=top) {
+            for(const fraction of [.18,.3,.42,.54,.66,.78,.9])
+              ys.push(top+(bottom-top)*fraction);
+          }
+          // Keep the original probes as a fallback for alternate card layouts.
+          ys.push(r.top+85,r.top+115,r.top+180,r.top+240,r.top+45);
+          for(const y of [...new Set(ys.map(Math.round))]) {
+            if(y<35 || y>innerHeight-35)continue;
             for(const x of xs) {
               if(x<5 || x>innerWidth-5)continue;
               const hit=document.elementFromPoint(x,y);
