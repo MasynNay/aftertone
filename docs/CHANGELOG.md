@@ -818,4 +818,4 @@
 
 ## v0.12 development — Optional listening session limits (November 28, 2026)
 
-- Set an unlimited or 5/10/20/30 completed-preview limit for automatic discovery. The final card remains available for rating. Manual Play starts a new count after stopping; changing the limit resets the count without starting sound. No timer, persisted settings, fabricated listening history or shared-challenge controls.
+- Set an unlimited or 5/10/20/30 completed-preview limit for automatic discovery. The final card remains available for rating. Manual Play starts a new count after stopping; changing the limit resets the count without starting sound. No timer, persisted settings, fabricated listening history or shared-challenge controls. The swipeable discovery card suppresses text selection only while a primary pointer gesture is active and clears that guard on cancellation.
