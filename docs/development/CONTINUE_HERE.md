@@ -1,4 +1,16 @@
-# AFTERTONE development checkpoint — 2026-11-07
+# AFTERTONE development checkpoint — maintained through 2026-11-29
+
+# Current working state — November 29, 2026
+
+- Main before these documentation changes: `65802d9c3f90bc998a543e9e4260e832cc400028` (PR #120). Keystoria is not part of this work.
+- PR #121 (`feat/mobile-render-efficiency-20261128`) remains open; workflow `46191823986` completed successfully.
+- PR #122 (`feat/listening-session-limits-20261128`) remains open. Its first browser run passed Node/static build but failed the 320px swipe-origin helper. Commit `70146dd7e1667221989e56cf74ea4a5116e098ea` now scrolls the noninteractive track text into view and samples visible card positions. Latest workflow `46293383215` was still running at this checkpoint; do not claim browser validation green until it finishes.
+- Rights-review branch `docs/provider-rights-inventory-20261129` updates `docs/CREDITS_AND_LICENSING.md` with a deployment-specific inventory of the public Deezer/LRCLIB adapter and local Node providers, official terms references and unresolved per-track rights. It corrects the outdated statement that Audius, Jamendo, Commons, YouTube and Jellyfin are only historical adapters. README, architecture, roadmap and this checkpoint link/reflect the audit.
+- Rights-audit commits: `5c0c094ad823a0f4c6a001bb1ea99cdedad10837` (provider inventory), `4412cbe823232bc65c4083c5eafa01d79581b7c4` (README link), `18e7bf7e000a26e0f33cc908a8c0bca6868a4afd` (architecture modes), `441048f5a281c4dd97b0256b9173ebf37c90dbba` (roadmap status).
+- No written Deezer approval, LRCLIB lyric-display license or complete Audius/Jamendo/Commons/artwork clearance is recorded. Keep issue #3 open; API access, track visibility, attribution and a disclaimer are not blanket permission. The official Deezer developer terms PDF has no clear revision date in its extracted text and needs direct confirmation with Deezer.
+- No release was published, no production provider playback was tested, and no media rights were granted or verified by this work.
+
+
 
 ## Why this recovery exists
 
