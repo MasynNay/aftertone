@@ -31,6 +31,7 @@ import { renderDuels } from './duels-view.js';
 import { pickThemedEntries, tournamentAvailability, tournamentTheme, isMysteryTournament, tournamentStatusLabel } from '/src/tournament-themes.mjs';
 import { normalizeVolume, updateVolumeSetting, toggleMuteSetting } from '/src/volume.mjs';
 import { csvRows } from '/src/csv.mjs';
+import {PREVIEW_LIMITS,previewBudget,completeBudgetPreview,budgetLabel} from '/src/discovery/preview-budget.mjs';
 import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs';
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
@@ -178,6 +179,7 @@ let activeAudioId = null;
 let savedPlayback=null;
 let savedPlaybackRepeat=false;
 let continuousListening = false; // Starts only on a user-initiated Play in Discover.
+let listeningBudget=previewBudget(); // Counts completed autoplay clips, never votes.
 let autoAdvanceEnabled=true; // Optional single-preview mode; session-only, default unchanged.
 const unvotedPreviews = new Set(); // Auto-advanced previews aren't falsely recorded as dislikes.
 let advancingPreview = false;
@@ -887,6 +889,15 @@ function revisitUnratedPreview(returnFocus=false) {
 }
 function completePreview() {
   if(animatingChoice||advancingPreview||!continuousListening||!current||view!=='discover'||modal||challengeIds.length)return;
+  listeningBudget=completeBudgetPreview(listeningBudget);
+  if(listeningBudget.reached){
+    // Keep the final recording on screen so the listener can still rate it.
+    // Cancel the media generation before another ended/timeupdate can advance.
+    continuousListening=false;
+    stopAudio();updatePlaybackView();
+    toast('Preview limit reached. Your last song is ready to rate.');
+    return;
+  }
   rememberCurrentUnrated();
   advancePreview();
 }
@@ -932,7 +943,9 @@ async function togglePlayback(track, automatic = false) {
     // previews just THIS song. Do not immediately restart a continuous session
     // that the browser refused: otherwise a delayed old media event can skip
     // another unheard track before the user has a chance to listen.
+    const wasContinuous=continuousListening;
     continuousListening = !challengeIds.length && autoAdvanceEnabled && permissionBlockedTrackId !== track.id;
+    if(continuousListening&&!wasContinuous)listeningBudget=previewBudget(listeningBudget.limit);
   } else if (!automatic) continuousListening = false; // Collection playback is manual.
   const sameTrack = activeAudioId === track.id;
   if (!sameTrack) stopAudio();
@@ -1037,6 +1050,9 @@ function updatePlaybackView() {
     setTextIfChanged(mode,autoAdvanceEnabled?'Auto-advance: On':'Auto-advance: Off');
     setTextIfChanged($('#first-listen-playback-mode'),autoAdvanceEnabled?'Continuous listening begins after your first Play. You control the volume and can stop at any time.':'Single-preview mode waits for your decision. You control the volume and can stop at any time.');
   }
+  setTextIfChanged($('#preview-budget-status'),budgetLabel(listeningBudget));
+  const budgetSelect=$('#preview-budget');
+  if(budgetSelect&&budgetSelect.value!==String(listeningBudget.limit))budgetSelect.value=String(listeningBudget.limit);
   const stop = $('#stop-session');
   if (stop) stop.hidden = !continuousListening;
   const hint = $('#continuity-hint');
@@ -1444,7 +1460,7 @@ function render() {
   const sameListeningTrack=view==='discover' && current &&
     Boolean(previousCard) && renderedListeningTrackId===String(current.id);
   const focusedListeningControl=sameListeningTrack && (
-    ['stage-play','preview-volume','lyrics-offset','preview-mode','next-unrated','previous-unrated'].includes(focusedOldControl.id) ||
+    ['stage-play','preview-volume','lyrics-offset','preview-mode','preview-budget','next-unrated','previous-unrated'].includes(focusedOldControl.id) ||
     focusedOldControl.matches?.('[data-action="lyrics-toggle"],[data-action="toggle-blind"]')
   ) ? (focusedOldControl.matches?.('[data-action="toggle-blind"]')
     ? 'blind-toggle' : (focusedOldControl.id || 'lyrics-toggle')) : null;
@@ -1490,7 +1506,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -3215,6 +3231,12 @@ document.addEventListener('change', (event) => {
     rememberSource();
     persist(); stopContinuous(); chooseNext(); render(); maybeTopUp();
   }
+  if(event.target.id==='preview-budget'){
+    if(view!=='discover'||challengeIds.length||modal)return;
+    const limit=Number(event.target.value);
+    if(!PREVIEW_LIMITS.includes(limit))return;
+    listeningBudget=previewBudget(limit);updatePlaybackView();return;
+  }
   if (event.target.id === 'genre-select') {
     if (seedActive) { seedActive = false; advanceSeedVersion(); seedRelated = []; relatedLookupStatus='idle'; expandedArtists.clear(); resetArtistRotation(); toast('Switched to fresh genre discovery.'); }
     state.genre = allGenres.includes(event.target.value) ? event.target.value : 'all';
@@ -3374,7 +3396,7 @@ function clearSwipeGesture(pointerId=null) {
   if (!gesture || (pointerId!==null && gesture.pointer!==pointerId)) return null;
   pointerStart=null;
   const card=gesture.card;
-  card.classList.remove('dragging');
+  card.classList.remove('dragging','swipe-pending');
   card.style.transform='';
   card.querySelector('#decision-stamp')?.style.removeProperty('opacity');
   if (card.hasPointerCapture?.(gesture.pointer)) {
@@ -3400,6 +3422,8 @@ main.addEventListener('pointerdown', (event) => {
       event.target.closest('button, input, select, textarea, label, a, [data-volume-slider]')) return;
   pointerStart={x:event.clientX,y:event.clientY,pointer:event.pointerId,
     card,trackId:current.id};
+  // Suppress accidental text selection only while this pointer gesture is active.
+  card.classList.add('swipe-pending');
   try {card.setPointerCapture?.(event.pointerId);} catch {}
 });
 main.addEventListener('pointermove', (event) => {

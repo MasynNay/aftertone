@@ -76,7 +76,7 @@
 
 **Project:** [AFTERTONE](https://aftertone.masynnay.com/) · **Full-screen app:** [Launch the app](https://aftertone.masynnay.com/demo/) · **Backlog:** [Open issues](https://github.com/MasynNay/aftertone/issues) · **Releases:** [Changelog](CHANGELOG.md)
 
-**Last reviewed:** November 17, 2026  
+**Last reviewed:** November 29, 2026  
 **Current release:** v0.11.0  
 **Approach:** Ship small, verified improvements. Version targets indicate order of work, **not promised release dates**.
 
@@ -162,3 +162,5 @@ The older [NEXT_STEPS.md](NEXT_STEPS.md) records ideas from the early prototype 
 **v0.12 adaptive discovery ranking (November 28, 2026):** Local recency and confidence weighted artist, genre and mood signals, mode-aware scoring, distinct-artist candidate cohorts, and same-size graph refresh. No external analytics, new provider contracts or persistence changes. Synthetic checks do not establish real-world recommendation quality.
 
 **v0.12 advanced playlist tools (November 28, 2026):** Full-filter bulk additions, unique playlist duplication, reorder by title/artist/reverse, metadata CSV and backup order comparison. Existing collection, playlist schema and preview behavior preserved. Full CI and physical-device review required.
+
+**v0.12 listening session limits (November 28, 2026):** Opt-in completed automatic-preview budget; default unlimited, final card retained, no vote or persistence side effects. GitHub Actions run [46296584873](https://github.com/MasynNay/aftertone/actions/runs/46296584873) passed 557 Node tests plus Chromium and Firefox smoke at desktop and 390/320px. Physical-device and real-provider checks remain required.

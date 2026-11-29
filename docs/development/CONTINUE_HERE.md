@@ -224,3 +224,39 @@ Upon committing, confirm GitHub Actions succeeds and have user hard-refresh `htt
 - Added regression tests rejecting escaped symlinks while allowing valid in-tree aliases. This is a static build-integrity guard, not a provider or listening UI change.
 - [GitHub Actions run 44142411284](https://github.com/MasynNay/aftertone/actions/runs/44142411284) completed successfully with automated checks and both browser engines. The originating local environment could not clone the repository; the CI run provides the verification evidence.
 - No live Deezer playback or media permissions were tested. Merge only with successful current-branch checks; do not claim rights clearance or a formal release.
+
+
+## v0.12 session preview budget browser-validation follow-up — November 29, 2026
+
+- Current main before this follow-up: `65802d9c3f90bc998a543e9e4260e832cc400028` (PR #120, advanced playlist curation). PR #121 (mobile/large-library performance) remains open; its PR workflow `46191823986` completed successfully, including the Node/build and browser job.
+- PR #122 (optional completed-preview limits) initially passed `npm run check` and the static build in workflow `46191945648`, but Chromium browser smoke then failed only at `swipe-pointer-chromium-320`: the helper could not find an unobstructed swipe origin at 320px. The failure was in the test's fixed card-top sampling, not a Node/build assertion.
+- The first browser-helper follow-up (`70146dd7e1667221989e56cf74ea4a5116e098ea`) scrolled the track-identity paragraph into view; that allowed the 320px origin search to proceed but the next Chromium run failed at 390px because the changed scroll target did not produce a reliable pointer-drag origin. Reworked `scripts/browser-smoke.py` again on PR #122 (commit `46e8f823110b834bf047a54c3c5f6aa9154880d9`) to retain the original card scroll behavior and sample many points across the visible card area, using the identity paragraph only as an additional candidate when already visible. This removes the test's dependence on a single fixed vertical band without moving the scroll target.
+- Workflow `46293383215` failed at Chromium 390px after the first text-scroll approach. Workflow `46294526654` also failed at Chromium 390px with `A deliberate horizontal drag did not show feedback` after the dynamic-sampling approach. Commit `ab14bb8` triggered a new CI run; do not call the fix verified until Chromium and Firefox both pass. Local Node/browser execution was not available in this run.
+- PR #122 already contains the v0.12 feature, unit coverage, changelog entry and roadmap note. No README screenshot change is warranted for this test-only adjustment. Do not publish a release from this branch.
+- Issues #2 (real Deezer outage/preview verification) and #3 (provider/music/artwork permissions) remain open. CI fixtures are mocked; no real Deezer playback, provider authorization, artwork license or lyrics permission was tested. PR #121 and #122 are the only open PRs observed at this checkpoint.
+
+
+## v0.12 swipe-pointer browser helper follow-up — November 29, 2026
+
+- PR #122's latest workflow run [46295010748](https://github.com/MasynNay/aftertone/actions/runs/46295010748) passed npm run check and the static build, but Chromium failed in the 320px swipe-pointer scenario at the deliberate-drag feedback assertion. The 390px swipe checks and the rest of the 320px application smoke passed.
+- The uploaded failure capture showed the track identity text selected during the final drag. The test helper's generic card-area sampling could choose text on the short viewport, so the pointer exercise was not consistently starting on a neutral surface.
+- Follow-up changes prefer the non-interactive side margin of .record-visual for the swipe origin, falling back to the existing visible-card sampling for alternate layouts. This changes test targeting only; the production swipe handler and user-facing listening feature are untouched.
+- Local clone/npm execution remains blocked by GitHub DNS resolution in this environment. The updated PR must pass its Chromium and Firefox Actions checks before the preview-budget change is considered verified or merge-ready. No release is published.
+- Issues #2 and #3 remain open: simulated provider fixtures do not establish live Deezer playback or media permissions.
+
+
+## v0.12 swipe text-selection regression — November 29, 2026
+
+- Workflow [46296039248](https://github.com/MasynNay/aftertone/actions/runs/46296039248) passed all 557 Node tests and the static build, but Chromium still failed at the 320px deliberate-swipe feedback assertion. The updated failure screenshot continued to show selected track-title text; preferring the record-visual margin alone did not eliminate the browser's selection behavior on the short layout.
+- The production swipe handler now marks the card with a temporary `swipe-pending` class at primary pointerdown and removes it in the shared gesture cleanup. CSS disables text selection only while that pointer gesture is active, preserving normal text selection outside a swipe. Controls remain excluded from gesture start, and the existing `touch-action: pan-y` keeps vertical page scrolling available.
+- Browser smoke now asserts that the pointerdown guard is active, the deliberate drag receives feedback, pointer cancellation clears the guard, and a below-threshold horizontal drag does not select text or create a vote. The neutral record-visual origin remains as a test reliability improvement.
+- Local clone/npm execution remains blocked by GitHub DNS resolution. Require fresh Chromium and Firefox Actions success before merging. No release is published; real Deezer playback and provider/media permissions remain unverified (#2/#3).
+
+
+## v0.12 preview budget and swipe reliability CI verified — November 29, 2026
+
+- PR #122 head commit `a03057bf99f9902ff6c63917c80d4d4ccadaf483` includes the optional completed-preview budget and the swipe text-selection fix. The swipe card adds `swipe-pending` on eligible primary pointerdown, disables selection only for that active gesture, and clears the guard through the shared cleanup path. Controls remain excluded and vertical page panning remains enabled.
+- GitHub Actions run [46296584873](https://github.com/MasynNay/aftertone/actions/runs/46296584873) completed successfully: Node 22 syntax check for 168 modules; `npm run check` with 557/557 tests; static build/site validation; full Chromium and Firefox browser smoke. Both engines passed the pointer-capture, neutral-cancel, and exact Keep/Pass checks at 390px and 320px. Chromium also passed the full desktop/mobile smoke.
+- The earlier 320px failure is resolved in CI. This is PR validation only; PR #122 remains open for review and no release was published. Local `git clone`/npm execution in this automation environment remained blocked by DNS resolution for github.com, so Node/browser validation came from GitHub Actions.
+- Issue #2 remains open for real Deezer outage/region/preview verification. Issue #3 remains open: PR #123's provider inventory is an engineering review, not authorization; run [46294621890](https://github.com/MasynNay/aftertone/actions/runs/46294621890) passed Node/build plus Chromium and Firefox, but no written provider approval, track/artwork license or lyric-display permission is recorded. Do not claim live Deezer playback or media rights.
+- No README screenshot update is warranted for this control-level improvement. Main/public Pages output is unchanged; the separate release workflow remains the only publication path. Keystoria was not modified.

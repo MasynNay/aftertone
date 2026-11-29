@@ -2597,23 +2597,67 @@ def check_swipe_pointer_safety(browser, base, width):
 
     def anchor(from_right=False):
         card=page.locator("#listening-card")
+        # A neutral drag removes its inline transform, then CSS transitions the
+        # card back to rest. Wait for that transition before sampling a point;
+        # otherwise a point found under the moving card can be stale by the
+        # time Playwright sends pointerdown.
+        page.wait_for_function("""() => {
+          const card=document.querySelector('#listening-card');
+          if(!card || card.classList.contains('dragging')) return false;
+          const value=getComputedStyle(card).transform;
+          if(value==='none') return true;
+          const m=new DOMMatrixReadOnly(value);
+          return Math.abs(m.m41)<.5 && Math.abs(m.m42)<.5 &&
+            Math.abs(m.a-1)<.01 && Math.abs(m.d-1)<.01 &&
+            Math.abs(m.b)<.01 && Math.abs(m.c)<.01;
+        }""",timeout=TIMEOUT)
         card.scroll_into_view_if_needed(timeout=TIMEOUT)
-        # After a neutral drag, CSS briefly animates the card back to rest.
-        # Probe the actual element under several well-inset points instead of
-        # blindly clicking a stale box edge during that transition.
+        # Optional session controls can make the card taller than a short
+        # phone viewport, so sample the visible card area instead of assuming
+        # a handful of fixed offsets from its top will include safe text.
         found=page.evaluate("""(fromRight) => {
           const card=document.querySelector('#listening-card');
           const r=card.getBoundingClientRect();
-          const xs=fromRight?[r.right-45,r.right-65,r.right-30]:
-                              [r.left+45,r.left+65,r.left+30];
-          const ys=[r.top+85,r.top+115,r.top+180,r.top+240,r.top+45];
-          for(const y of ys) {
-            if(y<35 || y>innerHeight-95)continue;
+          // Prefer the non-interactive side margin of the record visual. On a
+          // short phone viewport, arbitrary card sampling can land on the
+          // title and select text instead of exercising the swipe gesture.
+          const visual=card.querySelector('.record-visual');
+          const visualRect=visual?.getBoundingClientRect();
+          if(visualRect && visualRect.width>48 && visualRect.height>48) {
+            const x=fromRight?visualRect.right-18:visualRect.left+18;
+            for(const fraction of [.5,.35,.65]) {
+              const y=visualRect.top+visualRect.height*fraction;
+              if(x<5 || x>innerWidth-5 || y<35 || y>innerHeight-35)continue;
+              const hit=document.elementFromPoint(x,y);
+              if(card.contains(hit) &&
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
+                return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
+            }
+          }
+          const xs=fromRight
+            ? [r.right-45,r.right-65,r.right-30,r.left+r.width*.68,r.left+r.width*.5]
+            : [r.left+45,r.left+65,r.left+30,r.left+r.width*.32,r.left+r.width*.5];
+          const ys=[];
+          const top=Math.max(r.top+18,35);
+          const bottom=Math.min(r.bottom-18,innerHeight-35);
+          if(bottom>=top) {
+            for(const fraction of [.12,.22,.32,.42,.52,.62,.72,.82,.92])
+              ys.push(top+(bottom-top)*fraction);
+          }
+          const identity=card.querySelector('.track-identity p');
+          const identityRect=identity?.getBoundingClientRect();
+          if(identityRect && identityRect.width && identityRect.height &&
+             identityRect.bottom>=35 && identityRect.top<=innerHeight-35)
+            ys.push(identityRect.top+identityRect.height/2);
+          // Keep the original probes as a fallback for alternate card layouts.
+          ys.push(r.top+85,r.top+115,r.top+180,r.top+240,r.top+45);
+          for(const y of [...new Set(ys.map(Math.round))]) {
+            if(y<35 || y>innerHeight-35)continue;
             for(const x of xs) {
               if(x<5 || x>innerWidth-5)continue;
               const hit=document.elementFromPoint(x,y);
               if(card.contains(hit) &&
-                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable]'))
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
                 return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
             }
           }
@@ -2698,8 +2742,11 @@ def check_swipe_pointer_safety(browser, base, width):
         require(not page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging') || Boolean(card.style.transform)"),
             "Vertical scroll gesture left stale swipe animation")
+        page.evaluate("window.getSelection()?.removeAllRanges()")
         drag(59,0)
         require(progress()==before,"Below-threshold horizontal drag rated a song")
+        require(page.evaluate("() => !window.getSelection() || window.getSelection().isCollapsed"),
+                "Horizontal card movement selected track text")
 
         # Cancel a genuine, primary mouse drag by simulating a browser pointer
         # cancellation (as happens when the OS takes over touch scrolling).
@@ -2711,6 +2758,9 @@ def check_swipe_pointer_safety(browser, base, width):
         }""")
         page.mouse.move(x,y)
         page.mouse.down()
+        require(page.locator("#listening-card").evaluate(
+            "(card)=>card.classList.contains('swipe-pending')"),
+            "Primary pointerdown did not activate the swipe selection guard")
         page.mouse.move(x+105,y,steps=6)
         require(page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging')"),
@@ -2723,8 +2773,8 @@ def check_swipe_pointer_safety(browser, base, width):
         page.mouse.up()
         require(progress()==before,"Canceled drag recorded a listening vote")
         require(page.locator("#listening-card").evaluate(
-            "(card)=>!card.classList.contains('dragging') && !card.style.transform"),
-            "Pointer cancellation left a transformed card")
+            "(card)=>!card.classList.contains('dragging') && !card.classList.contains('swipe-pending') && !card.style.transform"),
+            "Pointer cancellation left a transformed card or selection guard")
 
         # Pointer capture keeps the release reliable even just outside the
         # card's right edge, while still counting exactly one intentional Keep.
