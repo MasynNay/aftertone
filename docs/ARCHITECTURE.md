@@ -1,6 +1,6 @@
 # AFTERTONE architecture
 
-**Release:** 0.9.3 · **Stack:** vanilla browser JavaScript, Node.js 20+ HTTP server, no database, no runtime dependencies.
+**Current release:** v0.11.0 · **Stack:** vanilla browser JavaScript, Node.js HTTP server, no database, no runtime dependencies.
 
 The app is deliberately split into four concerns: *the music catalog*, *recommendation policy*, *playback*, and *local listener state*. Fetching a song is not the same as recommending it. Searching an artist is not the same as liking them.
 
@@ -16,6 +16,15 @@ aftertone/
 │   └── themes.css            20 theme palettes
 ├── app/src/
 │   ├── deezer.mjs            Deezer metadata, preview resolution, pages
+│   ├── audius.mjs            Local Audius catalog and stream resolution
+│   ├── jamendo.mjs            Optional Jamendo catalog and track license metadata
+│   ├── live-commons.mjs       Wikimedia Commons audio discovery
+│   ├── commons.mjs            Commons file resolution and attribution metadata
+│   ├── youtube.mjs            YouTube Data API search and visible-player URLs
+│   ├── jellyfin.mjs           Operator-configured personal-library adapter
+│   ├── chart-hits.mjs         ListenBrainz chart identities matched to YouTube
+│   ├── library-hits.mjs       ListenBrainz identities matched to Jellyfin audio
+│   ├── lyrics.mjs             Optional on-demand LRCLIB lyrics lookup
 │   ├── discovery/
 │   │   ├── related-deezer.mjs  Artist graph lookup + bounded TTL cache
 │   │   ├── graph.mjs           Deduplication and balanced parent branches
@@ -32,7 +41,12 @@ aftertone/
 └── docs/                     Design, attribution, implementation notes
 ```
 
-Earlier experiments with YouTube, Audius, Wikimedia Commons, Jamendo and Jellyfin remain in the repository for saved-track compatibility and historical regression tests, but **only Deezer is offered as a normal discovery provider**. This is not a claim that those services are active fallbacks. Avoid removing their saved-source ID parsing without a formal data migration.
+Provider availability depends on deployment:
+
+- **GitHub Pages:** `app/src/static-adapter.mjs` reports `static-deezer` and exposes Deezer catalog/preview/artist/playlist operations plus optional LRCLIB lyrics. It rejects non-Deezer discovery sources.
+- **Local Node server:** `app/server.mjs` additionally supports Featured official YouTube videos, Audius and Commons, optional Jamendo (developer client ID), optional YouTube/ListenBrainz charts (YouTube Data API key), and optional Jellyfin/Library Hits (operator-owned Jellyfin configuration). Its Mix lane combines configured independent sources.
+
+These local adapters are active server capabilities, not public GitHub Pages fallbacks. Their presence does not imply that their music, lyrics or artwork is licensed for AFTERTONE's public game. See [CREDITS_AND_LICENSING.md](CREDITS_AND_LICENSING.md) for the provider-by-provider rights inventory.
 
 ## What happens when you choose five artists
 
@@ -57,11 +71,11 @@ Earlier experiments with YouTube, Audius, Wikimedia Commons, Jamendo and Jellyfi
 
 ## Resilience and privacy
 
-- External calls run on the local server using timeouts. Related-artist responses have a six-hour in-memory TTL and a bounded cache.
+- The local Node server applies provider-specific timeouts and bounded metadata caches. GitHub Pages uses the browser-side Deezer adapter and on-demand LRCLIB requests; it has no backend.
 - User content isn't sent to an analytics backend. Artist names are sent to Deezer when you request suggestions; metadata and temporary preview URLs are fetched on demand.
 - Saved-data version remains `1`; the new `discoveryMix` is an optional whitelisted field, preserving older sessions.
-- Deezer previews remain remote URLs. No media is downloaded, redistributed, or bundled.
-- External music and artwork rights are independent of this project's MIT source-code license. Permission for public game use remains outstanding.
+- Deezer previews and other provider audio remain remote; Audius and Jellyfin have stream-proxy routes, but AFTERTONE does not persist audio files. The static build does not bundle third-party recordings.
+- External music, lyrics and artwork rights are independent of this project's MIT source-code license. Public-game permission remains outstanding; see [CREDITS_AND_LICENSING.md](CREDITS_AND_LICENSING.md).
 
 ## Test commands
 
