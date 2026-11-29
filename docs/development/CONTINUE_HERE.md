@@ -224,3 +224,13 @@ Upon committing, confirm GitHub Actions succeeds and have user hard-refresh `htt
 - Added regression tests rejecting escaped symlinks while allowing valid in-tree aliases. This is a static build-integrity guard, not a provider or listening UI change.
 - [GitHub Actions run 44142411284](https://github.com/MasynNay/aftertone/actions/runs/44142411284) completed successfully with automated checks and both browser engines. The originating local environment could not clone the repository; the CI run provides the verification evidence.
 - No live Deezer playback or media permissions were tested. Merge only with successful current-branch checks; do not claim rights clearance or a formal release.
+
+
+## v0.12 session preview budget browser-validation follow-up — November 29, 2026
+
+- Current main before this follow-up: `65802d9c3f90bc998a543e9e4260e832cc400028` (PR #120, advanced playlist curation). PR #121 (mobile/large-library performance) remains open; its PR workflow `46191823986` completed successfully, including the Node/build and browser job.
+- PR #122 (optional completed-preview limits) initially passed `npm run check` and the static build in workflow `46191945648`, but Chromium browser smoke then failed only at `swipe-pointer-chromium-320`: the helper could not find an unobstructed swipe origin at 320px. The failure was in the test's fixed card-top sampling, not a Node/build assertion.
+- Updated `scripts/browser-smoke.py` on PR #122 branch `feat/listening-session-limits-20261128` (commit `70146dd7e1667221989e56cf74ea4a5116e098ea`) to scroll the noninteractive track-identity text into view and sample the visible card region dynamically, retaining the original fallback probes. This is intended to make the swipe regression robust when the card grows taller from optional session controls.
+- The updated PR #122 workflow has not yet completed. Do not call the fix verified until the new Chromium/Firefox CI run is green. Local Node/browser execution was not available in this run.
+- PR #122 already contains the v0.12 feature, unit coverage, changelog entry and roadmap note. No README screenshot change is warranted for this test-only adjustment. Do not publish a release from this branch.
+- Issues #2 (real Deezer outage/preview verification) and #3 (provider/music/artwork permissions) remain open. CI fixtures are mocked; no real Deezer playback, provider authorization, artwork license or lyrics permission was tested. PR #121 and #122 are the only open PRs observed at this checkpoint.
