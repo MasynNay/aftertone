@@ -157,7 +157,7 @@ export function apiFetch(input,options={}){
   if(['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='4173')return fetch(input,init);
   const method=String(init.method??requestInput?.method??'GET').toUpperCase();
   if(method!=='GET')return Promise.resolve(json({error:'Only GET requests are supported by the public API adapter.'},405));
-  const requestOptions=requestInput && !Object.hasOwn(init,'signal')
+  const requestOptions=requestInput && init.signal===undefined
     ? {...init,signal:requestInput.signal}
     : init;
   return routeApi(url,requestOptions);
