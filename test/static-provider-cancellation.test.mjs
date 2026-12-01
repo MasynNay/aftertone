@@ -172,3 +172,17 @@ test('explicit init.signal overrides Request.signal and static API routes reject
     assert.equal(fixture.scripts.length,1,'A rejected method must not start provider work');
   }finally{fixture.restore();}
 });
+
+
+test('an undefined init.signal still inherits the Request cancellation signal',async()=>{
+  const fixture=useFakeDeezer();
+  try {
+    const controller=new AbortController();
+    const request=new Request('https://aftertone.masynnay.com/api/audio?id=deezer%3A91238',{signal:controller.signal});
+    const pending=apiFetch(request,{signal:undefined});
+    const script=await fixture.waitFor(1);
+    controller.abort();
+    await assert.rejects(pending,error=>error?.name==='AbortError');
+    assert.equal(script.removed,true);
+  }finally{fixture.restore();}
+});
