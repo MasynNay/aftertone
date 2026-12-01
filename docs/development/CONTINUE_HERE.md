@@ -1,4 +1,15 @@
-# AFTERTONE development checkpoint — 2026-11-07
+# AFTERTONE development checkpoint — maintained through 2026-12-01
+
+
+## Current working state — December 1, 2026
+
+- Main base for this work: `65802d9c3f90bc998a543e9e4260e832cc400028` (PR #120). Keystoria was not accessed or modified.
+- Existing open PRs #121, #122 and #123 are separate from main. Their latest recorded GitHub Actions runs were successful: [#121 run 46191823986](https://github.com/MasynNay/aftertone/actions/runs/46191823986), [#122 run 46297146564](https://github.com/MasynNay/aftertone/actions/runs/46297146564), and [#123 run 46294621890](https://github.com/MasynNay/aftertone/actions/runs/46294621890). Do not assume their changes are merged.
+- [PR #124](https://github.com/MasynNay/aftertone/pull/124), branch `fix/static-api-request-input-20261201`, adds fetch-compatible `URL`/ `Request` input handling to the GitHub Pages API adapter. It inherits `Request.signal`, honors an explicit init signal (including the undefined-vs-null distinction), and returns 405 for non-GET static API calls. Regression tests cover URL routing, abort cleanup, fresh retry, signal precedence and method rejection.
+- PR #124 implementation commits: `b585f3cba1d1456c504e35ce0169ab208e693a47` (adapter, tests and roadmap/changelog entry), `b66078bf653f34b10d3d76f9a330141541f15511` (correct Request signal inheritance when init.signal is undefined), and `5024615a51626909041916084cf282c18d64b332` (regression for that edge case).
+- PR #124 GitHub Actions had not yet appeared when this checkpoint was written. Do not call the new tests green until the latest branch-head workflow passes Node, build, Chromium and Firefox jobs.
+- Local Node.js v22.16.0 and npm 10.9.2 are installed, but a shallow clone failed because this execution environment cannot resolve `github.com`; local `npm run check` was therefore not run. GitHub Actions is the available full-repository validation path.
+- This change does not test live Deezer availability/playback or grant music, lyrics or artwork permissions. Keep issues #2 and #3 open. No release was published.
 
 ## Why this recovery exists
 
