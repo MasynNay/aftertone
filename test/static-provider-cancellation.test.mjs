@@ -118,3 +118,57 @@ test('canceling one related-artist lookup does not cancel a concurrent listener'
     assert.equal(fixture.scripts.length,3,'Canceled request must not start follow-on lookups');
   }finally{fixture.restore();}
 });
+
+
+test('static API adapter accepts URL objects without falling through to the network',async()=>{
+  const fixture=useFakeDeezer();
+  try {
+    const response=await apiFetch(new URL('/api/catalog','https://aftertone.masynnay.com/demo/'));
+    assert.equal(response.status,200);
+    const payload=await response.json();
+    assert.equal(payload.provider,'deezer');
+    assert.deepEqual(payload.providers,['deezer']);
+    assert.equal(fixture.scripts.length,0,'Catalog metadata is local to the static adapter');
+  }finally{fixture.restore();}
+});
+
+test('Request.signal cancels static Deezer JSONP and a fresh retry can succeed',async()=>{
+  const fixture=useFakeDeezer();
+  try {
+    const controller=new AbortController();
+    const request=new Request('https://aftertone.masynnay.com/api/audio?id=deezer%3A91236',{signal:controller.signal});
+    const pending=apiFetch(request);
+    const first=await fixture.waitFor(1);
+    controller.abort();
+    await assert.rejects(pending,error=>error?.name==='AbortError');
+    assert.equal(first.removed,true,'Request.signal must remove its pending JSONP script');
+
+    const retry=apiFetch('/api/audio?id=deezer%3A91236');
+    const second=await fixture.waitFor(2);
+    fixture.respond(second,{id:91236,preview:'https://cdnt-preview.dzcdn.net/fresh.mp3'});
+    const response=await retry;
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).url,'https://cdnt-preview.dzcdn.net/fresh.mp3');
+  }finally{fixture.restore();}
+});
+
+test('explicit init.signal overrides Request.signal and static API routes reject non-GET methods',async()=>{
+  const fixture=useFakeDeezer();
+  try {
+    const requestController=new AbortController(),initController=new AbortController();
+    const request=new Request('https://aftertone.masynnay.com/api/audio?id=deezer%3A91237',{signal:requestController.signal});
+    const pending=apiFetch(request,{signal:initController.signal});
+    const script=await fixture.waitFor(1);
+    requestController.abort();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    assert.equal(script.removed,undefined,'The Request signal must not override an explicit init.signal');
+    initController.abort();
+    await assert.rejects(pending,error=>error?.name==='AbortError');
+    assert.equal(script.removed,true);
+
+    const post=new Request('https://aftertone.masynnay.com/api/catalog',{method:'POST'});
+    const response=await apiFetch(post);
+    assert.equal(response.status,405);
+    assert.equal(fixture.scripts.length,1,'A rejected method must not start provider work');
+  }finally{fixture.restore();}
+});
