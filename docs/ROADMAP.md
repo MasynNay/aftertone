@@ -1,3 +1,5 @@
+**v0.12 browser API request compatibility (December 1, 2026):** The GitHub Pages adapter now accepts standard `URL` and `Request` inputs, inherits a Request's abort signal unless an explicit init signal is supplied, and rejects non-GET API calls instead of silently treating them as GET. Synthetic regressions cover JSONP cancellation and successful retry. This is adapter-contract coverage only; live Deezer availability and media permissions remain open (#2/#3).
+
 **v0.12 personalized discovery profile (November 28, 2026):** Transparent adaptive preference evidence, coverage, direction filters, path counts and navigation; prepared candidate-scoring context and artist-level sampling. No new tracking or persistence. Full CI and real-device performance checks required.
 
 **v0.12 Duels rivalries and rematches (November 28, 2026):** Rematch completed events without overwriting history, track completed recording-level head-to-head records, show previous meetings in ordinary matchups, and export repeated rivalries. No new storage schema. Full CI and live-device checks required.
@@ -76,7 +78,7 @@
 
 **Project:** [AFTERTONE](https://aftertone.masynnay.com/) · **Full-screen app:** [Launch the app](https://aftertone.masynnay.com/demo/) · **Backlog:** [Open issues](https://github.com/MasynNay/aftertone/issues) · **Releases:** [Changelog](CHANGELOG.md)
 
-**Last reviewed:** November 17, 2026  
+**Last reviewed:** December 1, 2026  
 **Current release:** v0.11.0  
 **Approach:** Ship small, verified improvements. Version targets indicate order of work, **not promised release dates**.
 

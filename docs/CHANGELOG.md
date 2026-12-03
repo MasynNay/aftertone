@@ -1,3 +1,8 @@
+## v0.12 development — Browser API request compatibility (December 1, 2026)
+
+- The GitHub Pages adapter now accepts `URL` and `Request` inputs, preserves `Request.signal` cancellation unless an explicit init signal overrides it, and rejects non-GET API methods with 405 rather than silently processing them as GET.
+- Added synthetic JSONP cancellation/retry regressions. These tests do not contact Deezer or establish playback availability or media-use permission.
+
 ## v0.12 development — Personalized Discovery Profile (November 28, 2026)
 
 - Added a Taste Map recommendation profile with exact adaptive affinity signals, metadata coverage, evidence-strength labels, artist/genre/mood dimensions, positive/negative filters, artist journal drill-down and discovery-path navigation. Derived from actual local evidence; no new storage.

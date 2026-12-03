@@ -144,9 +144,21 @@ async function routeApi(url,options={}){
 }
 
 /** Fetch original API routes. Local Node development still uses the server. */
-export function apiFetch(input,options){
-  const url=new URL(typeof input==='string'?input:input.url,location.href);
-  if(!url.pathname.startsWith('/api/'))return fetch(input,options);
-  if(['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='4173')return fetch(input,options);
-  return routeApi(url,options);
+export function apiFetch(input,options={}){
+  const init=options??{};
+  // Match fetch's string, URL and Request inputs. A Request owns its signal;
+  // an explicitly supplied init.signal takes precedence just like fetch().
+  const requestInput=input && typeof input==='object' && typeof input.url==='string' ? input : null;
+  const raw=typeof input==='string' ? input
+    : requestInput?.url ?? (input && typeof input.href==='string' ? input.href : null);
+  if(typeof raw!=='string')return fetch(input,init);
+  const url=new URL(raw,location.href);
+  if(!url.pathname.startsWith('/api/'))return fetch(input,init);
+  if(['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='4173')return fetch(input,init);
+  const method=String(init.method??requestInput?.method??'GET').toUpperCase();
+  if(method!=='GET')return Promise.resolve(json({error:'Only GET requests are supported by the public API adapter.'},405));
+  const requestOptions=requestInput && init.signal===undefined
+    ? {...init,signal:requestInput.signal}
+    : init;
+  return routeApi(url,requestOptions);
 }
