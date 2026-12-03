@@ -817,6 +817,10 @@
 - Added normalized, recency-weighted and confidence-smoothed artist/genre/mood evidence; search and shared-challenge decisions receive less weight. Familiar, Balanced and Wild Card ranking use different weights without changing hard path eligibility. Search ranking ignores taste affinity.
 - Distinct-artist ranking cohorts reduce catalog-volume bias. Unknown metadata earns no novelty bonus. Related-artist graph accepts fresh membership at its 90-neighbor limit, and liked-artist lanes account for negative evidence.
 
+## v0.12 development — Mobile and large-library efficiency (November 28, 2026)
+
+- Indexed loaded track IDs with metadata revision tracking; shared view lookups avoid rebuilding an index for every page. Candidate filtering prepares feed and seed context once per pass. Challenge eligibility is cached by saved-list identity and catalog revision; unrelated views skip challenge pagination. Repeated playback/lyric text updates avoid identical DOM writes. Responsive grid minimums prevent sidebar min-content overflow.
+
 ## v0.12 development — Advanced playlist management (November 28, 2026)
 
 - Duplicate playlists with unique names, add all matching saved songs across pages atomically, sort or reverse full membership, and export ordered reference CSVs including unavailable recordings. Playback buttons reflect eligible audio previews; restore comparisons disclose changed playlist order.
