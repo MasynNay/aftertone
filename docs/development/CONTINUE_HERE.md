@@ -1,3 +1,9 @@
+## Static API origin isolation — December 3, 2026
+
+- Branch `fix/static-api-origin-boundary` limits GitHub Pages `/api/` interception to same-origin URLs. This fixes a reproducible routing-contract bug: an unrelated absolute URL such as `https://media.example.test/api/catalog` was intercepted solely because its pathname began `/api/`, and could be routed into AFTERTONE's Deezer handlers instead of native `fetch`.
+- Regression test covers both external `URL` and `Request` inputs and asserts the original object reaches native `fetch`. No change to local Node routing, same-origin Pages routes, saved data, provider calls, or release artifacts is intended.
+- **Validation pending:** run GitHub Actions Node checks, static build and Chromium/Firefox smoke before merge. Do not claim live Deezer playback or rights clearance; issues #2/#3 remain open.
+
 # AFTERTONE development checkpoint — maintained through 2026-12-01
 
 
