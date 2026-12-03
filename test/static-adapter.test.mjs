@@ -168,3 +168,30 @@ test('callback tombstone lifetime and count are bounded, and valid data cleans u
     document.head.append=previousAppend;
   }
 });
+
+
+test('absolute API-looking URLs on another origin retain native fetch routing',async()=>{
+  const previousFetch=globalThis.fetch;
+  const calls=[];
+  globalThis.fetch=async(input,options)=>{
+    calls.push({input,options});
+    return new Response('external',{status:200});
+  };
+  try{
+    const externalUrl=new URL('https://media.example.test/api/catalog');
+    const urlResponse=await apiFetch(externalUrl,{headers:{'x-test':'url'}});
+    assert.equal(await urlResponse.text(),'external');
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].input,externalUrl,
+      'A URL on another origin must be passed unchanged to native fetch');
+
+    const externalRequest=new Request('https://media.example.test/api/discover?source=fixture');
+    const requestResponse=await apiFetch(externalRequest);
+    assert.equal(await requestResponse.text(),'external');
+    assert.equal(calls.length,2);
+    assert.equal(calls[1].input,externalRequest,
+      'A Request on another origin must not be rewritten to the local Deezer adapter');
+  } finally {
+    globalThis.fetch=previousFetch;
+  }
+});
