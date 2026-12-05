@@ -1,8 +1,11 @@
-## Static API origin isolation — December 3, 2026
+## Static API origin isolation — December 5, 2026
 
-- Branch `fix/static-api-origin-boundary` limits GitHub Pages `/api/` interception to same-origin URLs. This fixes a reproducible routing-contract bug: an unrelated absolute URL such as `https://media.example.test/api/catalog` was intercepted solely because its pathname began `/api/`, and could be routed into AFTERTONE's Deezer handlers instead of native `fetch`.
-- Regression test covers both external `URL` and `Request` inputs and asserts the original object reaches native `fetch`. No change to local Node routing, same-origin Pages routes, saved data, provider calls, or release artifacts is intended.
-- **Validation pending:** run GitHub Actions Node checks, static build and Chromium/Firefox smoke before merge. Do not claim live Deezer playback or rights clearance; issues #2/#3 remain open.
+- Focused branch: `fix/static-api-origin-boundary`; PR [#125](https://github.com/MasynNay/aftertone/pull/125).
+- The GitHub Pages adapter now intercepts `/api/` only when the resolved URL origin matches the current page. External absolute URLs and Request objects whose path happens to start with `/api/` pass unchanged to native `fetch`.
+- Regression coverage verifies both external `URL` and `Request` objects reach native fetch unchanged. Same-origin static routes, local Node routing, stored user data, and release artifacts are not changed.
+- GitHub Actions run [47168362085](https://github.com/MasynNay/aftertone/actions/runs/47168362085) completed successfully on the PR head: Node syntax/checks, static build/site validation, Chromium smoke, and Firefox navigation/keyboard smoke all passed. The deploy job was skipped as expected for a pull request.
+- Local npm execution was not performed in this environment. CI uses controlled fixtures; it does **not** verify live Deezer availability/playback or provider/music/lyrics/artwork permissions. Keep issues #2 and #3 open.
+- No release was published. Do not merge until PR review is complete; publishing remains the separate release workflow.
 
 # AFTERTONE development checkpoint — maintained through 2026-12-01
 
