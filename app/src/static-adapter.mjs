@@ -153,6 +153,9 @@ export function apiFetch(input,options={}){
     : requestInput?.url ?? (input && typeof input.href==='string' ? input.href : null);
   if(typeof raw!=='string')return fetch(input,init);
   const url=new URL(raw,location.href);
+  // Only intercept this site's API. An unrelated origin may legitimately use
+  // the same /api/ path and must retain native fetch routing and semantics.
+  if(url.origin!==new URL(location.href).origin)return fetch(input,init);
   if(!url.pathname.startsWith('/api/'))return fetch(input,init);
   if(['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='4173')return fetch(input,init);
   const method=String(init.method??requestInput?.method??'GET').toUpperCase();

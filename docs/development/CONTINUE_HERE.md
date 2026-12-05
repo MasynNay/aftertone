@@ -1,3 +1,12 @@
+## Static API origin isolation — December 5, 2026
+
+- Focused branch: `fix/static-api-origin-boundary`; PR [#125](https://github.com/MasynNay/aftertone/pull/125).
+- The GitHub Pages adapter now intercepts `/api/` only when the resolved URL origin matches the current page. External absolute URLs and Request objects whose path happens to start with `/api/` pass unchanged to native `fetch`.
+- Regression coverage verifies both external `URL` and `Request` objects reach native fetch unchanged. Same-origin static routes, local Node routing, stored user data, and release artifacts are not changed.
+- GitHub Actions run [47168362085](https://github.com/MasynNay/aftertone/actions/runs/47168362085) completed successfully on the PR head: Node syntax/checks, static build/site validation, Chromium smoke, and Firefox navigation/keyboard smoke all passed. The deploy job was skipped as expected for a pull request.
+- Local npm execution was not performed in this environment. CI uses controlled fixtures; it does **not** verify live Deezer availability/playback or provider/music/lyrics/artwork permissions. Keep issues #2 and #3 open.
+- No release was published. Do not merge until PR review is complete; publishing remains the separate release workflow.
+
 # AFTERTONE development checkpoint — maintained through 2026-12-01
 
 
