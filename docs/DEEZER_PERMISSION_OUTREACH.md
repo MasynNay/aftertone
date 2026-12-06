@@ -9,7 +9,7 @@
 - Public application: https://aftertone.masynnay.com/demo/
 - Source: https://github.com/MasynNay/aftertone
 - Operator/developer: Masyn Nay
-- Business status: independent individual developer; no paid subscription, advertising, sales, or monetization is currently planned or enabled. Confirm this statement before sending if the business model changes.
+- Business/monetization status: **confirm and fill this in before sending**. Do not assume that a free-to-access portfolio demo automatically qualifies as non-commercial.
 - Existing integration: public GitHub Pages build uses Deezer catalog search, artist relationships, album/track metadata, cover artwork, and remote short preview URLs. Audio is played from provider-hosted preview URLs; AFTERTONE does not download or bundle Deezer recordings. The product uses short clips in Keep/Pass discovery, blind challenges and Music Duels. Optional LRCLIB lyrics are a separate integration and are not part of this Deezer permission request.
 
 ## Request for written clarification
