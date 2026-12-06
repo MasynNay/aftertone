@@ -1,3 +1,7 @@
+## v0.12 development — Static API origin isolation (December 3, 2026)
+
+- The GitHub Pages adapter now handles `/api/` routes only for same-origin URLs. External absolute `URL` and `Request` inputs pass through to native `fetch` unchanged, with regression coverage for both forms. Validation is pending; no provider or licensing claims are changed.
+
 ## v0.12 development — Browser API request compatibility (December 1, 2026)
 
 - The GitHub Pages adapter now accepts `URL` and `Request` inputs, preserves `Request.signal` cancellation unless an explicit init signal overrides it, and rejects non-GET API methods with 405 rather than silently processing them as GET.
