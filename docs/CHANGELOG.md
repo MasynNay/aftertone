@@ -1,6 +1,6 @@
 ## v0.12 development — Static API origin isolation (December 3, 2026)
 
-- The GitHub Pages adapter now handles `/api/` routes only for same-origin URLs. External absolute `URL` and `Request` inputs pass through to native `fetch` unchanged, with regression coverage for both forms. Validation is pending; no provider or licensing claims are changed.
+- The GitHub Pages adapter now handles `/api/` routes only for same-origin URLs. External absolute `URL` and `Request` inputs pass through to native `fetch` unchanged, with regression coverage for both forms. PR validation passed on Node, Chromium and Firefox (Actions run [47168362085](https://github.com/MasynNay/aftertone/actions/runs/47168362085)); merged to `main` as `5ba926c`. Main-branch deployment verification is pending (run [47610674057](https://github.com/MasynNay/aftertone/actions/runs/47610674057)); no provider or licensing claims are changed.
 
 ## v0.12 development — Browser API request compatibility (December 1, 2026)
 
