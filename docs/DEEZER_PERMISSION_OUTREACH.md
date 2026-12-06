@@ -14,6 +14,8 @@
 
 ## Request for written clarification
 
+Suggested official route: [Deezer for Business](https://business.deezer.com/) (use its contact form and explain that this is a request about an existing developer App ID and a public discovery-game use case, not a request to embed Deezer for an office or venue).
+
 Please confirm whether Deezer can review and authorize AFTERTONE's **existing API application/App ID** for this public, non-commercial portfolio use case, given the current pause on new API registrations. If individual App IDs cannot be approved, please identify the appropriate Deezer for Business, partnership, or licensing contact and whether an existing integration can be considered.
 
 Please answer each point explicitly:
