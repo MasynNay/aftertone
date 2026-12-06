@@ -1,3 +1,12 @@
+## Latest verified state — December 5, 2026
+
+- Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).
+- Main workflow [47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631) completed successfully on this exact commit. Both `test-and-build` and `deploy` succeeded; the run includes `npm run check`, static build/site validation, Chromium smoke, Firefox smoke and GitHub Pages deployment. This supersedes the older note below that a repeat run was still underway.
+- Verified-release workflow [47612056970](https://github.com/MasynNay/aftertone/actions/runs/47612056970) also completed successfully. The repository currently lists only the existing [v0.11.0 release](https://github.com/MasynNay/aftertone/releases/tag/v0.11.0); no new release was published by this run.
+- P0 issue [#2](https://github.com/MasynNay/aftertone/issues/2) is substantially covered by merged implementation and synthetic tests: catalog/JSONP failure states, timeout/network/script-insertion cleanup, HTTP-200 quota error envelopes, fresh preview-link retry, skip-without-voting, provider-specific recovery messages, mixed-source batch isolation, and bounded discovery retry backoff. The issue remains open because CI uses fixtures and does not prove live Deezer availability, regional playback, or real-device behavior. Do not close it based on CI alone.
+- Issue [#3](https://github.com/MasynNay/aftertone/issues/3) remains a separate permission/rights gate for the public demo. Do not perform or advertise public music-preview use as authorized without provider guidance/approval. No new live-provider test was performed in this checkpoint.
+- This is a documentation-only reconciliation; no runtime code or licensing claims changed.
+
 ## Static API origin isolation — December 5, 2026
 
 - PR [#125](https://github.com/MasynNay/aftertone/pull/125) was reviewed, marked ready and squash-merged into `main` as commit [5ba926c](https://github.com/MasynNay/aftertone/commit/5ba926c48341c8fb05178feac2ab9d96be59e7f4).
