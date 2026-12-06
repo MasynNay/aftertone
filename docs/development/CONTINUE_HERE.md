@@ -1,3 +1,11 @@
+## Deezer permission review — December 5, 2026
+
+- Deezer's published developer terms PDF says an API webpage/application must be submitted for Deezer approval before online use and API access grants no rights in Deezer content. The PDF does not expose a clear effective/revision date; request current confirmation rather than treating this alone as legal advice.
+- Deezer Community Manager response (September 30, 2026) referred a non-profit music-discovery site using previews and games to Deezer for Business. A newer Community Manager response (November 30, 2026) says Deezer is not accepting new API application registrations. That statement concerns new registrations; it does not decide whether AFTERTONE's existing App ID can be reviewed or whether a business/partner route exists.
+- `docs/CREDITS_AND_LICENSING.md` now records the November 30 access-policy signal and the distinction between existing App ID review and new registrations. `docs/DEEZER_PERMISSION_OUTREACH.md` contains the product-specific request packet.
+- No outreach was sent by this work and no permission was granted. Do not disable the public player or claim clearance based only on this audit; next decision is based on Deezer's written response and any legal review. Keep issue #3 open.
+- The older PR #123 is based on a stale November 29 main SHA and is marked dirty; this branch starts from current main to avoid merging stale overlapping docs. Review this PR's diff before merging and close/supersede PR #123 if this is accepted.
+
 ## Latest verified state — December 5, 2026
 
 - Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).
