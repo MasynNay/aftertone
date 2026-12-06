@@ -1,12 +1,11 @@
 ## Static API origin isolation — December 5, 2026
 
-- Focused branch: `fix/static-api-origin-boundary`; PR [#125](https://github.com/MasynNay/aftertone/pull/125).
+- PR [#125](https://github.com/MasynNay/aftertone/pull/125) was reviewed, marked ready and squash-merged into `main` as commit [5ba926c](https://github.com/MasynNay/aftertone/commit/5ba926c48341c8fb05178feac2ab9d96be59e7f4).
 - The GitHub Pages adapter now intercepts `/api/` only when the resolved URL origin matches the current page. External absolute URLs and Request objects whose path happens to start with `/api/` pass unchanged to native `fetch`.
-- Regression coverage verifies both external `URL` and `Request` objects reach native fetch unchanged. Same-origin static routes, local Node routing, stored user data, and release artifacts are not changed.
-- GitHub Actions run [47168362085](https://github.com/MasynNay/aftertone/actions/runs/47168362085) completed successfully on the PR head: Node syntax/checks, static build/site validation, Chromium smoke, and Firefox navigation/keyboard smoke all passed. The deploy job was skipped as expected for a pull request.
+- PR-head Actions run [47168362085](https://github.com/MasynNay/aftertone/actions/runs/47168362085) passed Node syntax/checks, static build/site validation, Chromium smoke, and Firefox navigation/keyboard smoke. The PR deploy job was correctly skipped.
+- Main-branch GitHub Pages verification is pending in run [47610674057](https://github.com/MasynNay/aftertone/actions/runs/47610674057). A prior main run [47157210924](https://github.com/MasynNay/aftertone/actions/runs/47157210924) failed at a Firefox collection quick-filter assertion; a retry was queued. Do not claim production deployment until the main workflow finishes successfully.
 - Local npm execution was not performed in this environment. CI uses controlled fixtures; it does **not** verify live Deezer availability/playback or provider/music/lyrics/artwork permissions. Keep issues #2 and #3 open.
-- No release was published. Do not merge until PR review is complete; publishing remains the separate release workflow.
-
+- No release was published. Publishing remains a separate, permission- and readiness-gated workflow.
 # AFTERTONE development checkpoint — maintained through 2026-12-01
 
 
