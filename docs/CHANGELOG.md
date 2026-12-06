@@ -1,3 +1,10 @@
+## v0.12 development — Deployment and P0 reliability verification (December 5, 2026)
+
+- Latest `main` commit `fcd879a` passed [workflow 47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631): Node checks, static build/site validation, Chromium and Firefox smoke tests, GitHub Pages artifact upload and deployment.
+- The follow-on verified-release workflow [47612056970](https://github.com/MasynNay/aftertone/actions/runs/47612056970) completed successfully. The only published release remains [v0.11.0](https://github.com/MasynNay/aftertone/releases/tag/v0.11.0); no new release was created.
+- Reconciled P0 issue [#2](https://github.com/MasynNay/aftertone/issues/2): extensive mocked regression coverage is already present for provider/JSONP errors, timeout/abort cleanup, quota handling, fresh preview retry, neutral skip, mixed-source recovery and retry backoff. Live Deezer playback, regional availability and real-device behavior remain unverified, so the issue stays open. Public-demo rights are tracked separately in [#3](https://github.com/MasynNay/aftertone/issues/3).
+- Documentation-only checkpoint; no app runtime behavior or provider permissions changed.
+
 ## v0.12 development — Static API origin isolation (December 3, 2026)
 
 - The GitHub Pages adapter now handles `/api/` routes only for same-origin URLs. External absolute `URL` and `Request` inputs pass through to native `fetch` unchanged, with regression coverage for both forms. PR validation passed on Node, Chromium and Firefox (Actions run [47168362085](https://github.com/MasynNay/aftertone/actions/runs/47168362085)); merged to `main` as `5ba926c`. Main-branch workflow [47610674057](https://github.com/MasynNay/aftertone/actions/runs/47610674057) passed Node checks, static build, Chromium and Firefox browser smoke, and GitHub Pages deployment. The Collection quick-filter toggle/reset regression assertion passed; a targeted test-and-build rerun is underway for repeatability. No provider or licensing claims are changed.
