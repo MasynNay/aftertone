@@ -3304,6 +3304,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .duel-rivalry-card button,.duel-rivalries>button{min-height:44px;}
 .duel-match-record{margin:12px 0;}
 
+/* Prevent min-content sizing from forcing horizontal mobile overflow. */
+.discovery-grid>div,.right-column,.right-column>.panel{min-width:0;}
+@media(max-width:900px){.right-column{grid-template-columns:repeat(2,minmax(0,1fr));}.right-column .secondary-button{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;}}
+
 /* Advanced playlist tools remain bounded inside the collection panel. */
 .playlist-advanced{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;}
 .playlist-advanced>div{display:grid;gap:8px;border:1px solid var(--border);padding:12px;border-radius:12px;min-width:0;}
