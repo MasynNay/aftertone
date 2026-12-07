@@ -195,3 +195,12 @@ test('absolute API-looking URLs on another origin retain native fetch routing',a
     globalThis.fetch=previousFetch;
   }
 });
+
+test('health endpoint reports the current published application version',async()=>{
+  const {response,payload}=await result('/api/health');
+  assert.equal(response.status,200);
+  assert.equal(payload.status,'ok');
+  assert.equal(payload.name,'AFTERTONE');
+  assert.equal(payload.version,'0.11.0');
+  assert.equal(payload.mode,'static-deezer');
+});
