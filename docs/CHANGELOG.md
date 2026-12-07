@@ -1,3 +1,8 @@
+## v0.12 reliability — static health version alignment (December 7, 2026)
+
+- Corrected the GitHub Pages `/api/health` response, which still advertised `0.10.1` after the repository's published package/release had advanced to `0.11.0`. The endpoint now reports `0.11.0`; a focused adapter regression asserts the health payload's status, app name, version and static mode.
+- This is metadata consistency only: no provider behavior, playback, credentials, persistence or release artifacts changed. CI fixtures do not establish live Deezer availability or rights.
+
 ## v0.12 development — Deployment and P0 reliability verification (December 5, 2026)
 
 - Latest `main` commit `fcd879a` passed [workflow 47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631): Node checks, static build/site validation, Chromium and Firefox smoke tests, GitHub Pages artifact upload and deployment.
