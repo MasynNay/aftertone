@@ -1,3 +1,10 @@
+## Latest engineering checkpoint — December 7, 2026
+
+- Current `main` before this focused fix: `7f09b5fbfa2dff2e272aff14ad0de93ec9bb48bf`. The public static adapter's `/api/health` payload still returned `version: 0.10.1` although `package.json` and the only published release identify v0.11.0. Updated the health response to `0.11.0` and added a Node regression checking status, application name, version and `static-deezer` mode.
+- Work is on `fix/static-health-version-20261207`; CI evidence is pending until the PR workflow runs. Local npm/Node and browser validation were not available through the GitHub connector; do not claim them. This metadata correction does not test live Deezer playback or provider/media permissions. Keep issues #2 and #3 open.
+- Existing PR #126 documents the Deezer permission question and product-specific outreach packet; its PR workflow [47617807534](https://github.com/MasynNay/aftertone/actions/runs/47617807534) passed Node/build plus Chromium and Firefox smoke. It does not obtain approval. Existing PRs #121/#122 remain open and should be reviewed independently.
+- No release was initiated. Keystoria was not accessed or modified.
+
 ## Latest verified state — December 5, 2026
 
 - Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).
