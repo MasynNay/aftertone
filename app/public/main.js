@@ -8,6 +8,7 @@ import { loadState, saveState } from '/src/persistence.mjs';
 import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, restoreProgressBackup } from '/src/progress-backup.mjs';
 import { encodeChallenge, decodeChallenge, isPublicDeezerChallengeId } from '/src/challenge.mjs';
 import { createViews,TASTE_SECTIONS } from './views.js';
+import {createCatalogIndex,createSavedEligibilityCache} from '/src/catalog-index.mjs';
 import { html, urlSafe, tag, setTextIfChanged } from './view-utils.js';
 import { THEMES, THEME_IDS } from '/src/themes.mjs';
 import { matchesLanguage, likelyMusicRecording } from '/src/recording-quality.mjs';
@@ -124,7 +125,9 @@ let searchQuery = '';
 let searchDraft = '';
 let lastModeSwitchTrackId = null; // Never show the same exact song as a new path's first suggestion.
 const SOURCE_LABEL = { deezer:'Deezer · 22-second swipe previews', featured:'Official video starter · no key', charts: 'Global Listening Charts + YouTube', mix: 'Independent audio sources', audius: 'Audius', jamendo: 'Jamendo', commons: 'Wikimedia Commons', jellyfin: 'My Jellyfin library', 'library-hits':'Popular songs · ad-free from my library', youtube: 'YouTube (video, may have ads)' };
-const catalogIds = new Set();
+const catalogIndex=createCatalogIndex();
+const catalogIds=catalogIndex; // Shared identity membership and O(1) lookup.
+const cachedChallengeEligibility=createSavedEligibilityCache(catalogIndex,track=>track.source==='deezer'&&isPublicDeezerChallengeId(track.id));
 // Tracks retrieved during ordinary discovery are a LAST RESORT when a path
 // has already tried its own fetch and is out of playable results. Manual
 // searches never enter this shared pool (and end on a path switch).
@@ -266,12 +269,12 @@ function updateLyricView() {
     const offset=lyricOffsetFor(current);
     const fullTime=(activeAudioId===current?.id ? Number(audio.currentTime)||0 : 0)+offset;
     const line=lyricLineAt(payload.lines,fullTime);
-    target.textContent=line?.text || '♪ Waiting for the next timed line';
+    setTextIfChanged(target,line?.text || '♪ Waiting for the next timed line');
     const slider=$('#lyrics-offset');
     const max=Math.max(0,(Number(current?.duration)||330)-previewLength);
-    if(slider) {slider.max=String(max); slider.value=String(offset);}
+    if(slider) {if(slider.max!==String(max))slider.max=String(max); if(slider.value!==String(offset))slider.value=String(offset);}
     const duration=$('#lyric-offset-value');
-    if(duration) duration.textContent=`${Math.floor(offset/60)}:${String(offset%60).padStart(2,'0')}`;
+    if(duration) setTextIfChanged(duration,`${Math.floor(offset/60)}:${String(offset%60).padStart(2,'0')}`);
   } else target.textContent=payload?.status==='loading' ? 'Finding timed lyrics…' : payload?.status==='rate-limited' ? 'Lyrics service is busy. Try another song later.' : payload?.status==='unavailable' ? 'No verified timed lyrics for this recording.' : 'Lyrics unavailable right now.';
 }
 
@@ -320,7 +323,7 @@ function resetChallengeDraft() {
   try {clearChallengeDraft(sessionStorage);} catch {}
 }
 function syncChallengeDraft() {
-  const eligible=eligibleChallengeTracks(state.favorites,catalog);
+  const eligible=cachedChallengeEligibility(state.favorites);
   challengeDraftIds=challengeDraftCustomized
     ? reconcileChallengeDraft(challengeDraftIds,eligible)
     : defaultChallengeDraft(eligible);
@@ -333,7 +336,7 @@ let challengeLookupController = null;
 let challengeLookupSerial = 0;
 
 const $ = (selector, root = document) => root.querySelector(selector);
-const lookup = (id) => catalog.find((track) => track.id === id) ?? null;
+const lookup = (id) => catalogIndex.get(id);
 const persist = () => {
   const saved=saveState(localStorage,state);
   if(!saved) toast('Browser storage did not save your progress. Check site data permissions.');
@@ -364,12 +367,12 @@ function addToCatalog(tracks) {
     if (!track || !/^(commons|jamendo|audius|jellyfin|youtube|deezer):[\w-]+$/.test(track.id || '') || !track.title || !track.artist || !likelyMusicRecording({title:track.title, tags:track.tags, duration:track.duration})) continue;
     if (catalogIds.has(track.id)) {
       if (track.chartSource === 'ListenBrainz') {
-        const previouslyLoaded = catalog.find(item => item.id === track.id);
-        if (previouslyLoaded) Object.assign(previouslyLoaded, {title:track.title, artist:track.artist, artwork:track.artwork || previouslyLoaded.artwork,chartSource:track.chartSource});
+        const previouslyLoaded = catalogIndex.get(track.id);
+        if (previouslyLoaded) catalogIndex.update(track.id,{title:track.title, artist:track.artist, artwork:track.artwork || previouslyLoaded.artwork,chartSource:track.chartSource});
       }
       continue;
     }
-    catalogIds.add(track.id);
+    catalogIndex.add(track);
     catalog.push(track);
     added++;
   }
@@ -384,16 +387,19 @@ function getFeed(genre = state.genre) {
   });
   return feeds.get(key);
 }
-function matchesFeed(track, genre = state.genre) {
-  if (seedActive && !getFeed(genre).ids.has(track.id) && !discoveryIds.has(track.id)) return false;
-  if (seedActive && activeSeedProfile()?.seenTracks.has(trackIdentity(track.artist, track.title))) return false;
-  const sourceMatch = state.source === 'mix' || (['charts','featured','library-hits'].includes(state.source) ? getFeed(genre).ids.has(track.id) && track.source === (state.source === 'library-hits' ? 'jellyfin' : 'youtube') : track.source === state.source);
+function feedMatchContext(genre=state.genre){
+  return {feed:getFeed(genre),profile:seedActive?activeSeedProfile():null};
+}
+function matchesFeed(track, genre = state.genre, context=feedMatchContext(genre)) {
+  if (seedActive && !context.feed.ids.has(track.id) && !discoveryIds.has(track.id)) return false;
+  if (seedActive && context.profile?.seenTracks.has(trackIdentity(track.artist, track.title))) return false;
+  const sourceMatch = state.source === 'mix' || (['charts','featured','library-hits'].includes(state.source) ? context.feed.ids.has(track.id) && track.source === (state.source === 'library-hits' ? 'jellyfin' : 'youtube') : track.source === state.source);
   const genreMatch = genre === 'all' || track.genre === genre;
   // Crucial: every Deezer feed is scoped to its own fetched IDs; a previous
   // search never becomes part of the fresh recommendation pool.
   // Path switches reuse genuine non-search catalog results already fetched in
   // this browser session; manually searched titles never enter this shared pool.
-  const activeIds=getFeed(genre).ids;
+  const activeIds=context.feed.ids;
   const accepted=belongsToDiscoveryFeed(track.id,activeIds,discoveryIds,Boolean(searchQuery));
   const queryMatch=(state.source === 'deezer' || ['charts','featured','library-hits'].includes(state.source) || Boolean(searchQuery))
     ? accepted && track.source === (state.source === 'deezer' ? 'deezer' : track.source) : true;
@@ -407,12 +413,12 @@ function matchesFeed(track, genre = state.genre) {
 }
 function routeCandidates(genre=state.genre) {
   const heard=new Set(state.history.map(event=>event.id));
+  const context=feedMatchContext(genre);
   let available=catalog.filter(track=>!heard.has(track.id) && !unvotedPreviews.has(track.id) &&
-    !failedSources.has(track.id) && matchesFeed(track,genre));
+    !failedSources.has(track.id) && matchesFeed(track,genre,context));
   if(lastModeSwitchTrackId && available.some(track=>track.id!==lastModeSwitchTrackId))
     available=available.filter(track=>track.id!==lastModeSwitchTrackId);
-  const profile=seedActive ? activeSeedProfile() : null;
-  const feed=getFeed(genre);
+  const {profile,feed}=context;
   return selectRouteQueue({pool:available,feedIds:feed.ids,primed:feed.primed,loading:feed.loading,mode:state.discoveryMix,
     searching:Boolean(searchQuery),context:{history:state.history,
       seeds:(profile?.artists || []).map(x=>x.artist),related:seedRelated,position:sessionPosition}});
@@ -1040,13 +1046,13 @@ function updatePlaybackView() {
   const stop = $('#stop-session');
   if (stop) stop.hidden = !continuousListening;
   const hint = $('#continuity-hint');
-  if (hint) hint.textContent = current?.id === permissionBlockedTrackId
+  if (hint) setTextIfChanged(hint,current?.id === permissionBlockedTrackId
     ? (permissionBlockedWasAutomatic
       ? 'Automatic playback blocked by your browser · Press Play to continue'
       : 'Browser blocked playback · Check media permissions, then press Play')
     : challengeIds.length
       ? 'Listen, then Keep or Pass. Failed clips can be skipped without a vote.'
-      : continuousListening ? '● Auto-playing · Stop to end' : autoAdvanceEnabled ? (activeAudioId===current?.id && !audio.paused ? 'Auto-advance enabled · starts on your next Play' : '▶ Play once for continuous listening') : 'Single preview · stays on this song until you decide';
+      : continuousListening ? '● Auto-playing · Stop to end' : autoAdvanceEnabled ? (activeAudioId===current?.id && !audio.paused ? 'Auto-advance enabled · starts on your next Play' : '▶ Play once for continuous listening') : 'Single preview · stays on this song until you decide');
   const button = $('#stage-play');
   if (button && current) {
     if (current.source === 'youtube') {
@@ -1062,16 +1068,17 @@ function updatePlaybackView() {
     }
     const playing = activeAudioId === current.id && !audio.paused;
     const loadingThisTrack=isLoadingAudio && activeAudioId===current.id;
-    button.textContent = loadingThisTrack ? '×' : playing ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label', loadingThisTrack ? 'Cancel loading preview' : playing ? 'Pause preview' : 'Play preview');
-    button.title = loadingThisTrack ? 'Cancel loading preview' : playing ? 'Pause preview' : 'Play preview';
+    setTextIfChanged(button,loadingThisTrack ? '×' : playing ? 'Ⅱ' : '▶');
+    const label=loadingThisTrack ? 'Cancel loading preview' : playing ? 'Pause preview' : 'Play preview';
+    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+    if(button.title!==label)button.title=label;
     $('#waveform')?.classList.toggle('playing', playing);
     $('#vinyl')?.classList.toggle('spin', playing);
     const seconds = activeAudioId === current.id ? Math.min(previewLength, audio.currentTime || 0) : 0;
     const fill = $('#audio-progress');
     const time = $('#audio-time');
     if (fill) fill.style.width = `${seconds / previewLength * 100}%`;
-    if (time) time.textContent = `0:${String(Math.floor(seconds)).padStart(2, '0')} / 0:${previewLength}`;
+    if (time) setTextIfChanged(time,`0:${String(Math.floor(seconds)).padStart(2, '0')} / 0:${previewLength}`);
     const status = $('#audio-status');
     setTextIfChanged(status, loadingThisTrack ? 'Finding the recording… Activate Cancel loading preview to stop' : playing ? (continuousListening ? 'Continuous listening · playing now' : 'Listening in progress') : permissionBlockedTrackId === current.id ? (permissionBlockedWasAutomatic ? 'Autoplay blocked — press Play to hear this song' : 'Browser blocked playback — check permissions and press Play again') : failedAudioId === current.id ? (failedAudioQuota ? 'Deezer requests limited — wait before retrying' : 'Stream unavailable — try another song or source') : 'Press play to sample this track');
   }
@@ -1484,11 +1491,11 @@ function render() {
   const eligibleForChallenge=syncChallengeDraft();
   // Favorites can change while browsing. Clamp the current results page so
   // removing/adding a track never leaves the visitor on an empty phantom page.
-  challengePage=challengeLibraryPage(eligibleForChallenge,challengeDraftIds,challengeFilterQuery,challengePage).page;
+  if(view==='challenges')challengePage=challengeLibraryPage(eligibleForChallenge,challengeDraftIds,challengeFilterQuery,challengePage).page;
   updateChrome();
   const activeFeed=view==='discover'?getFeed():null;
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
-  const pages = createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
+  const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
     feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
   const side = $('#sidebar-preferences');
