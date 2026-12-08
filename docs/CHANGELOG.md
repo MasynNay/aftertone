@@ -1,3 +1,7 @@
+## Proposed v0.13 — Sound DNA (December 7, 2026)
+
+- Draft PR #130 adds a local musical preference snapshot with distinct recorded choices, artist/genre/mood breadth, repeated Keeps, concentration and explicit coverage, separated by discovery context. Responsive accessible panels and calculation details. Seven Node tests plus keyboard/storage-neutral browser assertions added. No new persistence, provider calls, media or licensing claims. CI pending; not released.
+
 ## v0.12 development — Deployment and P0 reliability verification (December 5, 2026)
 
 - Latest `main` commit `fcd879a` passed [workflow 47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631): Node checks, static build/site validation, Chromium and Firefox smoke tests, GitHub Pages artifact upload and deployment.

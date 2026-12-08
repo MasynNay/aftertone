@@ -8,6 +8,7 @@ import {listeningRecap} from '../src/listening-recap.mjs';
 import {listeningJournal} from '../src/listening-journal.mjs';
 import {eligibleChallengeTracks,challengeLibraryPage,defaultChallengeDraft,reconcileChallengeDraft,MAX_CHALLENGE_TRACKS} from '../src/challenge-draft.mjs';
 import {discoveryProfile} from '../src/discovery-profile.mjs';
+import {soundDNA} from '../src/sound-dna.mjs';
 import {achievementCabinet,filterAchievements} from '../src/achievements.mjs';
 import { getPassportProgress } from '../src/discovery/passport.mjs';
 import { firstListenAction } from '../src/discovery/first-listen.mjs';
@@ -395,6 +396,28 @@ function renderListeningRecap() {
   </section>`;
 }
 
+function renderSoundDNA(){
+  const dna=soundDNA(state.history,catalog);
+  const pct=value=>value===null?'—':value+'%';
+  const dimension=(id,label)=>{
+    const d=dna.dimensions[id];
+    return `<article class="dna-dimension" aria-labelledby="dna-${id}-heading">
+      <h3 id="dna-${id}-heading">${label}</h3>
+      <div class="dna-metrics"><div><strong>${d.distinct}</strong><span>Identified</span></div><div><strong>${d.distinctKept}</strong><span>With Keeps</span></div><div><strong>${d.repeated}</strong><span>With multiple Keeps</span></div></div>
+      <p class="journal-copy">Metadata for ${d.identified}/${dna.total} choices and ${d.kept}/${dna.kept} Keeps.</p>
+      ${d.leaders.length?`<p class="journal-copy">Leading label: ${pct(d.concentration)} of identified Keeps.</p><ol class="dna-leaders">${d.leaders.map(row=>`<li><div><strong>${html(row.label)}</strong><span>${row.kept} kept · ${row.passed} passed · ${pct(row.share)} of identified Keeps</span></div><div class="meter" aria-hidden="true"><span style="width:${row.share}%"></span></div></li>`).join('')}</ol><p class="journal-copy">Showing ${d.leaders.length} of ${d.distinctKept} labels with Keeps.</p>`:'<p class="empty-micro">No identified Keeps yet.</p>'}
+    </article>`;
+  };
+  return `<section class="panel sound-dna" aria-labelledby="sound-dna-heading"><div class="panel-heading"><div><span class="eyebrow">YOUR MUSICAL FINGERPRINT</span><h2 id="sound-dna-heading">Sound DNA</h2></div><span class="panel-accent" aria-hidden="true">◎</span></div>
+    <p class="journal-copy">A descriptive snapshot of your retained choices, not a personality test or a prediction.</p>
+    <p id="sound-dna-status" class="journal-copy">${dna.total?`${dna.total} distinct recorded ${dna.total===1?'choice':'choices'}.${dna.smallSample?' Small sample: these patterns are preliminary.':''}`:'No recorded choices yet. Keep or Pass music to build your Sound DNA.'}</p>
+    <div class="recap-metrics"><div><strong>${dna.total}</strong><span>Choices</span></div><div><strong>${dna.kept}</strong><span>Kept</span></div><div><strong>${dna.passed}</strong><span>Passed</span></div><div><strong>${pct(dna.keepRate)}</strong><span>Keep rate</span></div></div>
+    <div class="dna-grid">${dimension('artists','Artist breadth')}${dimension('genres','Genre breadth')}${dimension('moods','Mood signals')}</div>
+    ${dna.routes.length?`<div class="recap-data"><h3>Discovery path breakdown</h3><div class="recap-table-scroll"><table><thead><tr><th scope="col">Path</th><th scope="col">Kept</th><th scope="col">Passed</th></tr></thead><tbody>${dna.routes.map(r=>`<tr><th scope="row">${html(r.label)}</th><td>${r.kept}</td><td>${r.passed}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+    <details class="recap-data dna-method"><summary>How these numbers are calculated</summary><p class="journal-copy">Each distinct retained recording contributes its latest Keep or Pass. Historical metadata takes precedence over catalog recovery. Artist and genre labels are normalized; unidentified labels are excluded from the corresponding proportions. Search and shared challenges count as choices but retain separate paths. These unweighted counts are different from the recommendation engine's weighted preference scores. Undo, deletion or restoration can change the snapshot. No listening time, audio analysis or personality is inferred.</p></details>
+  </section>`;
+}
+
 function renderDiscoveryProfile(){
   const profile=discoveryProfile({history:state.history,catalog,dimension:profileDimension,direction:profileDirection,mode:state.discoveryMix});
   const dimensions=[['artists','Artists'],['genres','Genres'],['moods','Moods']];
@@ -431,6 +454,7 @@ function renderTaste() {
   <div class="taste-overview"><div class="panel map-panel"><div class="panel-heading map-head"><div><span class="panel-title">The constellation</span><p style="font-size:11px;color:var(--muted);margin:6px 0 0">Each node is a genre you've connected with. ${taste.identifiedGenres} of ${taste.total} choices have known genre information; unclassified songs still count in your totals.</p></div><span class="panel-accent">✳</span></div>${createMapSvg(taste)}</div>
   <div class="right-column"><div class="panel"><div class="panel-heading"><span class="panel-title">Favorite frequencies</span><span class="panel-accent">≋</span></div>${genres.length ? `<div class="taste-bars">${genres.slice(0, 6).map(([genre, score]) => `<div><div class="bar-label"><strong style="text-transform:capitalize">${html(genre)}</strong><span>${score} pts</span></div><div class="meter"><span style="width:${score / genres[0][1] * 100}%"></span></div></div>`).join('')}</div>` : '<p class="empty-micro">Nothing mapped yet. Let the music find you.</p>'}</div>
   <div class="panel"><div class="panel-heading"><span class="panel-title">Your listening moods</span><span class="panel-accent">♡</span></div>${moods.length ? `<div class="tag-row">${moods.slice(0, 7).map(([mood]) => tag(mood)).join('')}</div>` : '<p class="empty-micro">Mood signals appear when you save tracks.</p>'}</div></div></div>
+  ${renderSoundDNA()}
   ${renderDiscoveryProfile()}
   ${renderAchievements()}
   ${renderListeningRecap()}

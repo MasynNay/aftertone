@@ -1272,6 +1272,20 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
+        require(page.locator('#sound-dna-heading').count()==1 and
+                '1 distinct recorded choice.' in page.locator('#sound-dna-status').inner_text() and
+                'Small sample' in page.locator('#sound-dna-status').inner_text(),
+                'Sound DNA did not reflect the retained Keep with sample disclosure')
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                'Sound DNA calculation explanation did not expand by keyboard')
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open") and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Sound DNA browsing changed saved progress or lost native interaction')
+
         negative=page.locator('[data-action="profile-direction"][data-value="negative"]')
         negative.focus()
         page.keyboard.press("Enter")
@@ -1311,7 +1325,7 @@ def check_choice_keyboard_focus(browser, base):
         page.keyboard.press("Enter")
         require(page.locator('[data-action="recap-period"][data-period="7"]').get_attribute("aria-pressed")=="true",
                 "Recap range did not switch")
-        require(page.locator('.recap-day').count()==7 and page.locator('.recap-data tbody tr').count()==7,
+        require(page.locator('.recap-day').count()==7 and page.locator('.listening-recap .recap-data tbody tr').count()==7,
                 "Recap activity chart/table did not change together")
         require(page.evaluate("document.activeElement?.dataset?.period")=="7",
                 "Recap date selection lost keyboard focus")

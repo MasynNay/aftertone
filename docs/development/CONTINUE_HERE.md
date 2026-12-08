@@ -1,3 +1,9 @@
+## December 7 — Sound DNA checkpoint
+
+- Independent branch `feature/sound-dna-evidence`, draft [PR #130](https://github.com/MasynNay/aftertone/pull/130), main base `7f09b5f`. Implementation/test head `258cd4c64f6f8b7bd1dd4608fd799234a3e040b4`. Model uses distinct deliberate choices, normalized historical/catalog labels, bounded top-five lists, explicit coverage, route/context separation and no fabricated data. Responsive cards and native calculation disclosure. Seven Node regression tests plus browser assertions; check current CI before marking ready. Local full-repository testing not performed.
+- Prior PR #129 head `b15aa8f` passed [47979900874](https://github.com/MasynNay/aftertone/actions/runs/47979900874), including Node/build and Chromium/Firefox; PR #128 head `5f1d87e` passed [47977483707](https://github.com/MasynNay/aftertone/actions/runs/47977483707). PR descriptions record the evidence. All are independent unmerged branches; plan a dedicated integration review, preserving each feature and reconciling views/CSS/browser smoke/docs, then run combined full CI. No release or changes to main/Keystoria.
+- New roadmap proposals: privacy-safe Sound DNA export, time capsule, Taste Map navigation, rediscovery queue, missions and redacted provider diagnostics. No provider permissions or physical-device/live playback verification; keep #2/#3 open.
+
 ## Latest verified state — December 5, 2026
 
 - Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).
