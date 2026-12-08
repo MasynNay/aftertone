@@ -1,3 +1,7 @@
+## Integrated candidate — December 8, 2026
+
+- Prior combined #131 CI passed. Added seven-target Taste Map section navigation, return controls, trail-to-journal UTC date/path drilldown, date-only reset and responsive comparison-table styling. Shared date handling avoids grouping future/undated choices as dated. Node and cross-browser regressions added; fresh validation pending. No release or new provider calls.
+
 ## Integrated v0.13 candidate — December 7, 2026
 
 - Draft PR #131 brings together the API reliability fix, Taste Evolution, Discovery Trails and Sound DNA with combined browser assertions and new cross-feature regressions. Corrected a Chromium test selector collision without changing the expected seven-day count. Combined validation pending; no release.
