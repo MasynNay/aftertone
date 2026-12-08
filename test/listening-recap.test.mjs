@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listeningRecap} from '../app/src/listening-recap.mjs';
+import {listeningRecap,tasteEvolution} from '../app/src/listening-recap.mjs';
 import {createInitialState} from '../app/src/taste.mjs';
 import {createViews} from '../app/public/views.js';
 const now=Date.UTC(2026,10,28,12);
@@ -49,4 +49,31 @@ test('Taste Map renders accessible recap ranges, chart data and escaped artist d
   assert.equal((html.match(/class="recap-day"/g)||[]).length,7);
   assert.match(html,/Daily activity data/);assert.match(html,/data-artist="&lt;unsafe&gt;"/);
   assert.doesNotMatch(html,/<unsafe>/);
+});
+
+test('taste evolution compares disjoint UTC periods and excludes unknown/future timestamps',()=>{
+  const h=[...history,{id:'old',action:'pass',artist:'Earlier',at:Date.UTC(2026,10,15)},
+    {id:'older',action:'like',at:Date.UTC(2026,10,14,23,59)}];
+  const snapshot=JSON.stringify(h);
+  const r=tasteEvolution(h,[],{period:'7',now});
+  assert.deepEqual([r.current.from,r.current.to,r.previous.from,r.previous.to],['2026-11-22','2026-11-28','2026-11-15','2026-11-21']);
+  assert.deepEqual([r.current.total,r.previous.total,r.current.artists,r.previous.artists],[2,2,1,2]);
+  assert.equal(r.keepRateDelta,0);assert.equal(r.undated,2);assert.equal(r.lowSample,true);
+  assert.equal(JSON.stringify(h),snapshot);
+});
+test('taste evolution avoids invented comparisons and uses catalog metadata without mutating it',()=>{
+  const h=[{id:'a',action:'like',at:now},{id:'b',action:'pass',at:now,artist:'Unknown artist'}];
+  const c=[{id:'a',artist:'Beyoncé'},{id:'b',artist:'Beyonce'}];
+  const r=tasteEvolution(h,c,{period:'all',now});
+  assert.equal(r.days,30);assert.equal(r.current.artists,1);assert.equal(r.current.keepRate,50);
+  assert.equal(r.previous.keepRate,null);assert.equal(r.keepRateDelta,null);assert.equal(r.comparable,false);
+  assert.equal(tasteEvolution([],[],{now}).current.keepRate,null);
+});
+test('Taste Map includes an accessible comparison table with small-sample disclosure',()=>{
+  const time=Date.now();
+  const state={...createInitialState(),history:[{id:'a',action:'like',at:time},{id:'b',action:'pass',at:time-7*86400000}]};
+  const html=createViews({state,catalog:[],current:null,allGenres:['all'],challengeIds:[],challengeResponses:[],recapPeriod:'7'}).renderTaste();
+  assert.match(html,/id="taste-evolution-heading">Taste Evolution/);
+  assert.match(html,/data-days="7"/);assert.match(html,/Keep rate change: \+100 percentage points/);
+  assert.match(html,/Small sample/);assert.match(html,/2 decisions have unidentified artists/);
 });
