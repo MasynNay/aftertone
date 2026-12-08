@@ -1,3 +1,9 @@
+## December 8 — Rediscovery checkpoint
+
+- Prior #131 head `ff7c4f528ca85400500ee0e73e0d18a93e9fe7f4` passed [48102991364](https://github.com/MasynNay/aftertone/actions/runs/48102991364) (Node/build, Chromium, Firefox; deployment skipped). This verifies performance, preview limits, swipe changes and existing Taste Map together.
+- Continued `integration/taste-map-v013`: Rediscovery model, tests, controller, view, CSS, browser and copy commits `d2fa0ee`–`fdb5a4a`. Three bounded plans reuse existing saved audio-preview queue. No new persistence or tracking; explicitly not a last-played model. Stop returns focus to the initiating Rediscovery button; repeat defaults off for that queue. Four Node tests plus browser assertions for keyboard start, saved order, bound, neutral next, stop focus and byte-for-byte unchanged stored progress. Fresh CI required. Local full-repository execution not performed.
+- Roadmap now includes missions, session recap, time capsule, artist rotation, listening rituals and notes as proposals only. #126 rights outreach remains separate; no live provider/device/permission verification, release, main or Keystoria changes.
+
 ## December 8 — performance/session integration checkpoint
 
 - Prior #131 head `70861434bd6c6289c7179e979bb4ce4653146c07` passed [48082039325](https://github.com/MasynNay/aftertone/actions/runs/48082039325) (Node/build, Chromium and Firefox; deploy skipped), including navigation, UTC drilldown and narrow viewport assertions. Original #121/#122 standalone CI also passed [46191823986](https://github.com/MasynNay/aftertone/actions/runs/46191823986) and [46297146564](https://github.com/MasynNay/aftertone/actions/runs/46297146564).
