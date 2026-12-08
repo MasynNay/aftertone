@@ -6249,6 +6249,47 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
                 "Revisiting started audio or lost focus")
         require(choices()==before,"Neutral navigation recorded a choice")
         mode.click()
+        # Exercise the real controller at the finite budget boundary using
+        # the same synthetic media/provider fixtures as the quota test.
+        budget=page.locator('#preview-budget')
+        require(budget.input_value()=="0","Default automatic preview budget is not unlimited")
+        budget.select_option("5")
+        require(page.locator('#stage-play').get_attribute("aria-label")=="Play preview",
+                "Selecting a budget unexpectedly started playback")
+        page.locator("#stage-play").click()
+        for completed in range(1,6):
+            page.wait_for_function("""() =>
+              document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+            """,timeout=TIMEOUT)
+            current_song=page.locator("#listening-card").get_attribute("aria-label")
+            page.evaluate("""() => {
+              const audio=document.querySelector('#player');
+              audio.currentTime=22;
+              audio.dispatchEvent(new Event('timeupdate'));
+            }""")
+            if completed<5:
+                page.wait_for_function("""previous =>
+                  document.querySelector('#listening-card')?.getAttribute('aria-label')!==previous &&
+                  document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+                """,arg=current_song,timeout=TIMEOUT)
+                require(f"{completed} of 5" in page.locator('#preview-budget-status').inner_text(),
+                        "Completed clip budget failed to advance exactly once")
+            else:
+                require(page.locator("#listening-card").get_attribute("aria-label")==current_song and
+                        page.locator("#stop-session").is_hidden() and
+                        "Limit reached" in page.locator('#preview-budget-status').inner_text(),
+                        "Fifth completed clip did not hold the final unrated song")
+        require(choices()==before,"Automatic preview budget manufactured votes")
+        page.locator("#stage-play").click()
+        page.wait_for_function("""() =>
+          document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+        """,timeout=TIMEOUT)
+        require("0 of 5" in page.locator('#preview-budget-status').inner_text(),
+                "Manual restart did not reset the preview count")
+        page.locator("#stop-session").click()
+        budget.select_option("0")
+        require("Unlimited" in page.locator('#preview-budget-status').inner_text() and choices()==before,
+                "Returning to unlimited modified choices")
         page.locator("#stage-play").click()
         page.wait_for_function("""() =>
           document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
