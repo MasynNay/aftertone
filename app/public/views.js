@@ -21,7 +21,14 @@ import { html, plural, clamp, urlSafe, h32, shade, tag } from './view-utils.js';
  * Side-effect-free page templates. The caller passes a state snapshot, making
  * rendering deterministic and easy to test independently of the DOM.
  */
-export function createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all' }) {
+export const TASTE_SECTIONS=Object.freeze([
+  ['sound-dna-heading','Sound DNA'],['discovery-profile-heading','Recommendations'],
+  ['achievement-heading','Achievements'],['recap-heading','Listening Recap'],
+  ['taste-evolution-heading','Taste Evolution'],['discovery-trails-heading','Discovery Trails'],
+  ['journal-heading','Listening Journal']
+].map(row=>Object.freeze(row)));
+
+export function createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all' }) {
   // One index per render avoids searching the full catalog for every saved
   // song. Keep the FIRST matching entry, matching the previous .find behavior.
   const byId=new Map();
@@ -365,29 +372,31 @@ function createMapSvg(taste) {
 function renderDiscoveryTrails(){
   const model=discoveryTrails(state.history,catalog);
   return `<section class="panel discovery-trails" aria-labelledby="discovery-trails-heading">
-    <div class="panel-heading"><div><span class="eyebrow">YOUR ROUTES THROUGH MUSIC</span><h2 id="discovery-trails-heading">Discovery Trails.</h2></div><span class="panel-accent" aria-hidden="true">↗</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">YOUR ROUTES THROUGH MUSIC</span><h2 tabindex="-1" id="discovery-trails-heading">Discovery Trails.</h2></div><span class="panel-accent" aria-hidden="true">↗</span></div>
     <p class="journal-copy">Revisit consecutive recorded Keep/Pass choices grouped by discovery path and UTC date. These are not listening sessions or proof that one song caused another recommendation.</p>
     <p id="discovery-trails-status" class="journal-copy">${model.decisions?`Showing ${model.trails.length} of ${model.trailCount} recorded ${model.trailCount===1?'trail':'trails'} · ${model.decisions} retained ${model.decisions===1?'choice':'choices'}.`:'No recorded choices yet. Explore music and Keep or Pass a song to start your first trail.'} ${model.undated?`${model.undated} choices have no reliable date and are shown separately.`:''}</p>
     ${model.trails.map(trail=>`<details class="discovery-trail" data-trail-path="${html(trail.path)}">
       <summary><span><strong>${html(trail.label)}</strong><small>${trail.date?html(trail.date)+' UTC':'Date unavailable'}</small></span><span>${trail.kept} kept · ${trail.passed} passed</span></summary>
       ${trail.omitted?`<p class="journal-copy">Latest ${trail.entries.length} of ${trail.total} choices in this trail; older choices remain in your journal.</p>`:''}
       <ol class="discovery-trail-entries">${trail.entries.map(entry=>`<li><span class="journal-choice ${entry.action==='like'?'is-keep':'is-pass'}">${entry.action==='like'?'Kept':'Passed'}</span><div><strong>${html(entry.title||'Song title unavailable')}</strong><span>${html(entry.artist||'Artist unavailable')}</span></div></li>`).join('')}</ol>
+      <button type="button" class="secondary-button trail-journal-link" data-action="trail-journal" data-path="${html(trail.path)}" data-date="${html(trail.date??'undated')}">View all journal choices for this date and path ↗</button>
     </details>`).join('')}
   </section>`;
 }
 
 function renderListeningJournal() {
-  const journal=listeningJournal(state.history,catalog,{filter:journalFilter,page:journalPage,path:journalPath,query:journalQuery});
-  const {counts,paths,entries,filter,path,query,page,pages,start,end,total}=journal;
-  return `<section class="panel listening-journal" aria-labelledby="journal-heading"><div class="panel-heading"><div><span class="eyebrow">YOUR LISTENING JOURNAL</span><h2 id="journal-heading">Every choice tells a story.</h2></div><span class="panel-accent" aria-hidden="true">✳</span></div>
+  const journal=listeningJournal(state.history,catalog,{filter:journalFilter,page:journalPage,path:journalPath,query:journalQuery,date:journalDate});
+  const {counts,paths,entries,filter,path,query,date,page,pages,start,end,total}=journal;
+  return `<section class="panel listening-journal" aria-labelledby="journal-heading"><div class="panel-heading"><div><span class="eyebrow">YOUR LISTENING JOURNAL</span><h2 tabindex="-1" id="journal-heading">Every choice tells a story.</h2></div><span class="panel-accent" aria-hidden="true">✳</span></div>
     <p class="journal-copy">Browse your recorded Keeps and Passes. Previews that ended without a choice are not included.</p>
     <form id="journal-search-form" class="journal-search"><label for="journal-search">Find a listening decision</label><div><input id="journal-search" class="search-input" type="search" maxlength="120" placeholder="Song or artist…" value="${html(query)}"><button type="submit" class="secondary-button">Search</button></div></form>
     ${paths.length?'<div class="journal-paths" role="group" aria-label="Filter by listening path"><button type="button" class="secondary-button" data-action="journal-path" data-path="all" aria-pressed="'+(path==='all')+'"><strong>All paths</strong><span>'+counts.all+' decisions</span></button>'+paths.map(p=>'<button type="button" class="secondary-button" data-action="journal-path" data-path="'+p.id+'" aria-pressed="'+(path===p.id)+'"><strong>'+html(p.label)+'</strong><span>'+p.like+' kept · '+p.pass+' passed</span></button>').join('')+'</div>':''}
-    ${filter!=='all'||path!=='all'||query?'<button type="button" class="secondary-button journal-clear" data-action="journal-clear">Clear journal filters</button>':''}
-    <p class="journal-copy">Filter counts describe your full recorded history.</p>
+    ${filter!=='all'||path!=='all'||query||date!=='all'?'<button type="button" class="secondary-button journal-clear" data-action="journal-clear">Clear journal filters</button>':''}
+    ${date!=='all'?`<p class="journal-copy" id="journal-date-scope">Date filter: ${date==='undated'?'Date unavailable':html(date)+' UTC'}. All matching choices for this date and path, including other trails.</p><button type="button" class="secondary-button" data-action="journal-date-clear">Clear date only</button>`:''}
+    <p class="journal-copy">Filter counts describe your full recorded history. Dates are shown in UTC.</p>
     <div class="journal-filters" role="group" aria-label="Filter listening decisions">${[['all','All'],['like','Kept'],['pass','Passed']].map(([id,label])=>'<button type="button" class="secondary-button" data-action="journal-filter" data-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+' ('+counts[id]+')</button>').join('')}</div>
     <p id="journal-page-status" tabindex="-1" role="status" data-page="${page}">${total?'Showing '+start+'–'+end+' of '+total+' decisions':'No matching decisions yet.'}</p>
-    ${entries.length?'<ol class="journal-entries" start="'+start+'">'+entries.map(entry=>'<li><span class="journal-choice '+(entry.action==='like'?'is-keep':'is-pass')+'">'+(entry.action==='like'?'Kept':'Passed')+'</span><div><strong>'+html(entry.title||'Song title unavailable')+'</strong><span>'+html(entry.artist||'Artist unavailable')+'</span></div><div class="journal-meta"><span>'+html(entry.path)+'</span>'+(entry.at?'<time datetime="'+new Date(entry.at).toISOString()+'">'+html(new Date(entry.at).toLocaleDateString())+'</time>':'')+'</div></li>').join('')+'</ol>':'<p class="empty-micro">'+(counts.all?'No decisions match these filters. Clear filters or try another search.':'Your deliberate listening choices will appear here.')+'</p>'}
+    ${entries.length?'<ol class="journal-entries" start="'+start+'">'+entries.map(entry=>'<li><span class="journal-choice '+(entry.action==='like'?'is-keep':'is-pass')+'">'+(entry.action==='like'?'Kept':'Passed')+'</span><div><strong>'+html(entry.title||'Song title unavailable')+'</strong><span>'+html(entry.artist||'Artist unavailable')+'</span></div><div class="journal-meta"><span>'+html(entry.path)+'</span>'+(entry.at?'<time datetime="'+new Date(entry.at).toISOString()+'">'+html(new Date(entry.at).toISOString().split('T')[0])+'</time>':'')+'</div></li>').join('')+'</ol>':'<p class="empty-micro">'+(counts.all?'No decisions match these filters. Clear filters or try another search.':'Your deliberate listening choices will appear here.')+'</p>'}
     ${pages>1?'<div class="journal-pagination"><button type="button" class="secondary-button" data-action="journal-page" data-page="'+(page-1)+'" '+(page<=1?'disabled':'')+'>← Newer</button><span>Page '+page+' of '+pages+'</span><button type="button" class="secondary-button" data-action="journal-page" data-page="'+(page+1)+'" '+(page>=pages?'disabled':'')+'>Older →</button></div>':''}
     </section>`;
 }
@@ -398,7 +407,7 @@ function renderTasteEvolution(){
   const signed=value=>value>0?'+'+value:String(value);
   const row=(name,window)=>`<tr><th scope="row">${name}<br><small>${html(window.from)} – ${html(window.to)}</small></th><td>${window.total}</td><td>${window.kept}</td><td>${rate(window.keepRate)}</td><td>${window.artists}</td></tr>`;
   return `<section class="recap-activity" aria-labelledby="taste-evolution-heading" data-days="${evolution.days}">
-    <h3 id="taste-evolution-heading">Taste Evolution</h3>
+    <h3 tabindex="-1" id="taste-evolution-heading">Taste Evolution</h3>
     <p class="journal-copy">Compare adjacent ${evolution.days}-day periods using recorded choices. Dates use UTC; today is incomplete. All history uses a 30-day comparison.</p>
     <div class="recap-table-scroll"><table class="taste-evolution-table"><thead><tr><th scope="col">Period</th><th scope="col">Decisions</th><th scope="col">Kept</th><th scope="col">Keep rate</th><th scope="col">Artists</th></tr></thead><tbody>${row('Current',evolution.current)}${row('Previous',evolution.previous)}</tbody></table></div>
     <div class="recap-rankings">
@@ -420,7 +429,7 @@ function renderListeningRecap() {
   const peak=Math.max(1,...recap.activity.map(day=>day.total));
   const ranking=(label,rows,artists=false)=>`<div class="recap-ranking"><h3>${label}</h3>${rows.length?rows.map(row=>`<div class="recap-rank-row"><div><strong>${html(row.label)}</strong><span>${row.kept} kept · ${row.passed} passed</span></div><div class="recap-rank-meter" aria-hidden="true"><span style="width:${row.total?100*row.kept/row.total:0}%"></span></div>${artists?`<button type="button" class="secondary-button" data-action="recap-artist" data-artist="${html(row.label)}" aria-label="Find decisions for ${html(row.label)}">View</button>`:''}</div>`).join(''):'<p class="empty-micro">Not enough identified music in this period.</p>'}</div>`;
   return `<section class="panel listening-recap" aria-labelledby="recap-heading">
-    <div class="panel-heading"><div><span class="eyebrow">YOUR SOUND IN NUMBERS</span><h2 id="recap-heading">Listening Recap.</h2></div><span class="panel-accent" aria-hidden="true">↗</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">YOUR SOUND IN NUMBERS</span><h2 tabindex="-1" id="recap-heading">Listening Recap.</h2></div><span class="panel-accent" aria-hidden="true">↗</span></div>
     <div class="recap-periods" role="group" aria-label="Listening recap period">${[['7','7 days'],['30','30 days'],['all','All history']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="recap-period" data-period="${id}" aria-pressed="${recap.period===id}">${label}</button>`).join('')}</div>
     <p id="recap-status" role="status" aria-live="polite">${recap.total?recap.total+' recorded '+(recap.total===1?'decision':'decisions')+' in this period.':'No recorded decisions in this period.'} ${recap.undated?recap.undated+' decisions have no reliable date and appear only in All history.':''}</p>
     <div class="recap-metrics"><div><strong>${recap.total}</strong><span>Decisions</span></div><div><strong>${recap.kept}</strong><span>Kept</span></div><div><strong>${recap.keepRate===null?'—':recap.keepRate+'%'}</strong><span>Keep rate</span></div><div><strong>${recap.artists}</strong><span>Identified artists</span></div></div>
@@ -447,7 +456,7 @@ function renderSoundDNA(){
       ${d.leaders.length?`<p class="journal-copy">Leading label: ${pct(d.concentration)} of identified Keeps.</p><ol class="dna-leaders">${d.leaders.map(row=>`<li><div><strong>${html(row.label)}</strong><span>${row.kept} kept · ${row.passed} passed · ${pct(row.share)} of identified Keeps</span></div><div class="meter" aria-hidden="true"><span style="width:${row.share}%"></span></div></li>`).join('')}</ol><p class="journal-copy">Showing ${d.leaders.length} of ${d.distinctKept} labels with Keeps.</p>`:'<p class="empty-micro">No identified Keeps yet.</p>'}
     </article>`;
   };
-  return `<section class="panel sound-dna" aria-labelledby="sound-dna-heading"><div class="panel-heading"><div><span class="eyebrow">YOUR MUSICAL FINGERPRINT</span><h2 id="sound-dna-heading">Sound DNA</h2></div><span class="panel-accent" aria-hidden="true">◎</span></div>
+  return `<section class="panel sound-dna" aria-labelledby="sound-dna-heading"><div class="panel-heading"><div><span class="eyebrow">YOUR MUSICAL FINGERPRINT</span><h2 tabindex="-1" id="sound-dna-heading">Sound DNA</h2></div><span class="panel-accent" aria-hidden="true">◎</span></div>
     <p class="journal-copy">A descriptive snapshot of your retained choices, not a personality test or a prediction.</p>
     <p id="sound-dna-status" class="journal-copy">${dna.total?`${dna.total} distinct recorded ${dna.total===1?'choice':'choices'}.${dna.smallSample?' Small sample: these patterns are preliminary.':''}`:'No recorded choices yet. Keep or Pass music to build your Sound DNA.'}</p>
     <div class="recap-metrics"><div><strong>${dna.total}</strong><span>Choices</span></div><div><strong>${dna.kept}</strong><span>Kept</span></div><div><strong>${dna.passed}</strong><span>Passed</span></div><div><strong>${pct(dna.keepRate)}</strong><span>Keep rate</span></div></div>
@@ -484,21 +493,31 @@ function renderAchievements(){
   <p id="achievement-status" role="status" aria-live="polite">${cards.length} of ${cabinet.total} milestones shown</p>
   <div class="achievement-grid">${cards.map(c=>`<article class="achievement-card ${c.earned?'is-earned':''}" data-achievement-id="${c.id}"><div class="achievement-card-top"><span aria-hidden="true">${c.earned?'✓':'✧'}</span><small>${c.earned?'Reached':'In progress'}</small></div><strong>${html(c.title)}</strong><p>${html(c.detail)}</p><div class="passport-meter" role="progressbar" aria-label="${html(c.title)} progress" aria-valuemin="0" aria-valuemax="${c.goal}" aria-valuenow="${c.progress}"><i style="width:${100*c.progress/c.goal}%"></i></div><span class="achievement-count">${c.progress}/${c.goal}</span></article>`).join('')}</div>${cards.length?'':'<p class="empty-micro">No milestones match this filter yet.</p>'}</section>`;
 }
+function tasteReturn(){
+  return '<div class="taste-section-return"><button type="button" class="secondary-button" data-action="taste-section" data-target="taste-nav-heading">↑ Back to Taste Map navigation</button></div>';
+}
 function renderTaste() {
   const taste = computeTaste(state.history, catalog);
   const genres = taste.genres.filter(([, n]) => n > 0);
   const moods = taste.moods.filter(([, n]) => n > 0);
   return `<section><div class="eyebrow">AN EXPERIMENT IN SELF-DISCOVERY</div><div class="page-head"><div><h1>Your Taste, <em>Visualized.</em></h1><p class="lead">A map that grows with your ears, not a personality quiz that ends after five questions.</p></div><button class="secondary-button" data-action="export-json">↧ Export your data</button></div>
+  <nav class="panel taste-navigator" aria-labelledby="taste-nav-heading"><h2 tabindex="-1" id="taste-nav-heading">Explore your Taste Map</h2><p class="journal-copy">Jump directly to a section without changing your listening choices or filters.</p><div class="taste-nav-grid">${TASTE_SECTIONS.map(([id,label])=>`<button type="button" class="secondary-button" data-action="taste-section" data-target="${id}" aria-controls="${id}">${label} ↗</button>`).join('')}</div></nav>
   <div class="stat-cards"><div class="stat-card"><strong>${taste.total}</strong><span>Tracks explored</span></div><div class="stat-card"><strong>${taste.liked}</strong><span>Tracks kept</span></div><div class="stat-card"><strong>${quizStats.answered ? `${Math.round(100*quizStats.correct/quizStats.answered)}%` : '—'}</strong><span>Tune Lab accuracy</span></div></div>
   <div class="taste-overview"><div class="panel map-panel"><div class="panel-heading map-head"><div><span class="panel-title">The constellation</span><p style="font-size:11px;color:var(--muted);margin:6px 0 0">Each node is a genre you've connected with. ${taste.identifiedGenres} of ${taste.total} choices have known genre information; unclassified songs still count in your totals.</p></div><span class="panel-accent">✳</span></div>${createMapSvg(taste)}</div>
   <div class="right-column"><div class="panel"><div class="panel-heading"><span class="panel-title">Favorite frequencies</span><span class="panel-accent">≋</span></div>${genres.length ? `<div class="taste-bars">${genres.slice(0, 6).map(([genre, score]) => `<div><div class="bar-label"><strong style="text-transform:capitalize">${html(genre)}</strong><span>${score} pts</span></div><div class="meter"><span style="width:${score / genres[0][1] * 100}%"></span></div></div>`).join('')}</div>` : '<p class="empty-micro">Nothing mapped yet. Let the music find you.</p>'}</div>
   <div class="panel"><div class="panel-heading"><span class="panel-title">Your listening moods</span><span class="panel-accent">♡</span></div>${moods.length ? `<div class="tag-row">${moods.slice(0, 7).map(([mood]) => tag(mood)).join('')}</div>` : '<p class="empty-micro">Mood signals appear when you save tracks.</p>'}</div></div></div>
   ${renderSoundDNA()}
+  ${tasteReturn()}
   ${renderDiscoveryProfile()}
+  ${tasteReturn()}
   ${renderAchievements()}
+  ${tasteReturn()}
   ${renderListeningRecap()}
+  ${tasteReturn()}
   ${renderDiscoveryTrails()}
+  ${tasteReturn()}
   ${renderListeningJournal()}
+  ${tasteReturn()}
   <div class="panel" style="margin-top:22px"><div class="panel-heading"><span class="panel-title">How it gets smarter</span><span class="panel-accent">↗</span></div><div class="insight-list"><div class="insight"><strong>Preference isn't recognition</strong><p>Liking a new sound counts just as much as liking a familiar one. Trivia accuracy is tracked separately so obscure artists still get a fair shot.</p></div><div class="insight"><strong>A little unpredictability is a feature</strong><p>Suggestions balance your genre preferences with new styles and avoid repeatedly playing the same artist. You can still steer your session using a genre filter.</p></div><div class="insight"><strong>Your data belongs to you</strong><p>Your likes, passes and guesses stay in local browser storage. Export them whenever you want. There is no user account or analytics collection.</p></div></div></div></section>`;
 }
 
