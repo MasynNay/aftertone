@@ -49,3 +49,37 @@ export function listeningRecap(history=[],catalog=[],{period='all',now=Date.now(
     artists:artistKeys.size,unknownArtist,undated,dated,activity,activeDays:activity.filter(d=>d.total).length,
     chartDays:days,topArtists:rank(artists),topGenres:rank(genres)};
 }
+
+
+/** Compare adjacent, non-overlapping UTC calendar windows. The current day
+ * is partial; no future/undated decisions are assigned to either period. */
+export function tasteEvolution(history=[],catalog=[],{period='30',now=Date.now()}={}){
+  const days=period==='7'?7:30;
+  const clock=validTime(now)?now:Date.now();
+  const today=Math.floor(clock/DAY)*DAY;
+  const start=today-(days-1)*DAY,previousStart=start-days*DAY;
+  const makeWindow=(from,to)=>({from:new Date(from).toISOString().slice(0,10),
+    to:new Date(to).toISOString().slice(0,10),...emptyCounts(),artists:0,unknownArtist:0,keepRate:null});
+  const current=makeWindow(start,today),previous=makeWindow(previousStart,start-DAY);
+  const byId=new Map(catalog.filter(t=>t?.id).map(t=>[t.id,t]));
+  const currentArtists=new Set(),previousArtists=new Set();
+  let undated=0;
+  for(const e of history){
+    if(!e?.id||!['like','pass'].includes(e.action))continue;
+    if(!validTime(e.at)||e.at>clock){undated++;continue;}
+    if(e.at<previousStart)continue;
+    const recent=e.at>=start;
+    const window=recent?current:previous,artists=recent?currentArtists:previousArtists;
+    add(window,e.action);
+    const artist=known(e.artist)||known(byId.get(e.id)?.artist);
+    if(artist)artists.add(collectionSearchKey(artist));else window.unknownArtist++;
+  }
+  for(const [window,artists] of [[current,currentArtists],[previous,previousArtists]]){
+    window.artists=artists.size;
+    if(window.total)window.keepRate=Math.round(100*window.kept/window.total);
+  }
+  const comparable=current.total>0&&previous.total>0;
+  return {days,current,previous,undated,comparable,
+    lowSample:comparable&&(current.total<5||previous.total<5),
+    keepRateDelta:comparable?current.keepRate-previous.keepRate:null};
+}
