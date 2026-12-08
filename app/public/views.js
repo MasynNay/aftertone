@@ -4,7 +4,7 @@ import {buildSavedQueue} from '../src/saved-playback.mjs';
 import {smartPlaylists} from '../src/smart-playlists.mjs';
 import {personalPlaylists,playlistAvailability,playlistBulkPlan,MAX_PERSONAL_PLAYLISTS,MAX_PLAYLIST_MEMBERS} from '../src/personal-playlists.mjs';
 import {collectionInsights} from '../src/collection-insights.mjs';
-import {listeningRecap} from '../src/listening-recap.mjs';
+import {listeningRecap,tasteEvolution} from '../src/listening-recap.mjs';
 import {listeningJournal} from '../src/listening-journal.mjs';
 import {eligibleChallengeTracks,challengeLibraryPage,defaultChallengeDraft,reconcileChallengeDraft,MAX_CHALLENGE_TRACKS} from '../src/challenge-draft.mjs';
 import {discoveryProfile} from '../src/discovery-profile.mjs';
@@ -376,6 +376,29 @@ function renderListeningJournal() {
     </section>`;
 }
 
+function renderTasteEvolution(){
+  const evolution=tasteEvolution(state.history,catalog,{period:recapPeriod});
+  const rate=value=>value===null?'—':value+'%';
+  const signed=value=>value>0?'+'+value:String(value);
+  const row=(name,window)=>`<tr><th scope="row">${name}<br><small>${html(window.from)} – ${html(window.to)}</small></th><td>${window.total}</td><td>${window.kept}</td><td>${rate(window.keepRate)}</td><td>${window.artists}</td></tr>`;
+  return `<section class="recap-activity" aria-labelledby="taste-evolution-heading" data-days="${evolution.days}">
+    <h3 id="taste-evolution-heading">Taste Evolution</h3>
+    <p class="journal-copy">Compare adjacent ${evolution.days}-day periods using recorded choices. Dates use UTC; today is incomplete. All history uses a 30-day comparison.</p>
+    <div class="recap-table-scroll"><table class="taste-evolution-table"><thead><tr><th scope="col">Period</th><th scope="col">Decisions</th><th scope="col">Kept</th><th scope="col">Keep rate</th><th scope="col">Artists</th></tr></thead><tbody>${row('Current',evolution.current)}${row('Previous',evolution.previous)}</tbody></table></div>
+    <div class="recap-rankings">
+      <div class="recap-ranking" aria-labelledby="evolution-artists-heading"><h3 id="evolution-artists-heading">Artist exploration</h3>
+        ${evolution.artistOverlap?`<div class="recap-metrics"><div><strong>${evolution.artistOverlap.currentOnly}</strong><span>Current period only</span></div><div><strong>${evolution.artistOverlap.shared}</strong><span>Both periods</span></div><div><strong>${evolution.artistOverlap.previousOnly}</strong><span>Previous period only</span></div></div>`:'<p class="empty-micro">Identify artists in both periods to compare overlap.</p>'}
+        <p class="journal-copy">Based on identified artist names in these two periods, not first-ever discoveries or lifetime favorites.</p>
+      </div>
+      <div class="recap-ranking" aria-labelledby="evolution-genres-heading"><h3 id="evolution-genres-heading">Genre exploration</h3>
+        <p class="journal-copy">Genre details available for ${evolution.genreCoverage.current}/${evolution.current.total} current decisions and ${evolution.genreCoverage.previous}/${evolution.previous.total} previous decisions.</p>
+        ${evolution.genres.length?`<div class="recap-table-scroll"><table class="evolution-genre-table"><thead><tr><th scope="col">Genre</th><th scope="col">Current kept / choices</th><th scope="col">Previous kept / choices</th></tr></thead><tbody>${evolution.genres.map(g=>`<tr><th scope="row">${html(g.label)}</th><td>${g.currentKept}/${g.current}</td><td>${g.previousKept}/${g.previous}</td></tr>`).join('')}</tbody></table></div><p class="journal-copy">Showing ${evolution.genres.length} of ${evolution.genreCount} identified genres by combined decision count. Zero means no recorded choices in that period.</p>`:'<p class="empty-micro">No identified genres in these periods.</p>'}
+      </div>
+    </div>
+    <p id="taste-evolution-summary" class="journal-copy">${!evolution.comparable?'Record choices in both periods to compare keep rates.':`Keep rate change: ${signed(evolution.keepRateDelta)} percentage points.${evolution.lowSample?' Small sample: treat this as descriptive only.':''}`} ${evolution.undated?evolution.undated+' undated or future-dated decisions excluded. ':''}${evolution.current.unknownArtist+evolution.previous.unknownArtist?evolution.current.unknownArtist+evolution.previous.unknownArtist+' decisions have unidentified artists. ':''}This describes your recorded choices, not listening time or a prediction of your taste.</p>
+  </section>`;
+}
+
 function renderListeningRecap() {
   const recap=listeningRecap(state.history,catalog,{period:recapPeriod});
   const peak=Math.max(1,...recap.activity.map(day=>day.total));
@@ -391,6 +414,7 @@ function renderListeningRecap() {
     <div class="recap-axis"><span>${recap.activity[0].date.slice(5)}</span><span>${recap.activity.at(-1).date.slice(5)}</span></div>
     <details class="recap-data"><summary>Daily activity data</summary><div class="recap-table-scroll"><table><thead><tr><th scope="col">UTC date</th><th scope="col">Kept</th><th scope="col">Passed</th></tr></thead><tbody>${recap.activity.map(day=>`<tr><th scope="row">${day.date}</th><td>${day.kept}</td><td>${day.passed}</td></tr>`).join('')}</tbody></table></div></details></div>
     <div class="recap-rankings">${ranking('Artist signals',recap.topArtists,true)}${ranking('Genre signals',recap.topGenres)}</div>
+    ${renderTasteEvolution()}
     <p class="journal-copy">Ranked by Keeps, then total decisions. ${recap.unknownArtist?recap.unknownArtist+' decisions lack artist details. ':''}Only deliberate Keep/Pass choices are counted; preview time is not tracked. All history covers the retained local journal, not lifetime activity.</p>
   </section>`;
 }
