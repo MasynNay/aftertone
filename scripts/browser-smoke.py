@@ -1300,7 +1300,7 @@ def check_choice_keyboard_focus(browser, base):
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
                 'Achievement browsing changed saved progress')
         trail=page.locator('.discovery-trail')
-        require(trail.count()==1 and "1 retained choices" in page.locator('#discovery-trails-status').inner_text(),
+        require(trail.count()==1 and "1 retained choice" in page.locator('#discovery-trails-status').inner_text(),
                 'Discovery Trails did not reflect the retained choice')
         trail.locator('summary').focus()
         page.keyboard.press("Enter")
