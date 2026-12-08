@@ -1,3 +1,8 @@
+## December 7 — Taste Evolution expansion checkpoint
+
+- Initial PR #128 head `27ed152f4d300d649cb9517a9bcb4739dc2c0605` passed [47976527551](https://github.com/MasynNay/aftertone/actions/runs/47976527551) (Node/build, Chromium, Firefox; deployment skipped). Continued same branch. Commits `2c415f1`, `588f860`, `4a212e1`, `1030a3e` extend the comparison with artist overlap, current/previous-only artists, genre Keep/choice counts and metadata coverage; bounded six genre rows, escaped labels and no invented lifetime discovery. New Node/browser regressions require fresh CI. No persistence/network/provider changes.
+- Future Sound DNA, Discovery Trails, Music Time Machine, Personal Festivals and Annual Recap proposals recorded in roadmap. Actual live-provider access, permissions and physical-device acceptance remain open. Keep draft pending current-head tests; no release or Keystoria changes.
+
 ## December 7 — Taste Evolution feature checkpoint
 
 - Branch `feature/taste-evolution-comparison`, draft [PR #128](https://github.com/MasynNay/aftertone/pull/128), base `7f09b5f`. Implementation/test commits `eb26a1b`, `f706636`, `af874b1`, `4c7709f`. Compare adjacent UTC calendar windows; 7-day selection compares two weeks, 30-day/All history compares two 30-day windows. Current day partial, no invented activity, explicit missing/low evidence. Existing session schema unchanged.
