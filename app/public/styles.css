@@ -3340,3 +3340,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-paths h3{margin:0;font-size:18px;}
 .profile-path-grid p{margin:0;font-size:12px;color:var(--muted);}
 @media(max-width:600px){.profile-path-grid{grid-template-columns:1fr;}.profile-signal{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr);}.profile-signal button{grid-column:1/-1;}.profile-coverage>div{padding:8px;}.profile-coverage strong{font-size:17px;}}
+
+
+/* Read-only Discovery Trails: native details keep keyboard semantics. */
+.discovery-trails{margin-top:22px;}
+.discovery-trail{border-top:1px solid var(--border);}
+.discovery-trail summary{cursor:pointer;min-height:44px;padding:12px 0;display:list-item;overflow-wrap:anywhere;}
+.discovery-trail summary>span{display:inline-grid;vertical-align:middle;gap:4px;margin-inline-end:12px;max-width:100%;}
+.discovery-trail summary>span:last-child,.discovery-trail small,.discovery-trail-entries li>div>span{color:var(--muted);font-size:12px;}
+.discovery-trail-entries{list-style:none;margin:0;padding:0 0 12px;display:grid;gap:8px;}
+.discovery-trail-entries li{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:start;gap:10px;padding:8px 0;}
+.discovery-trail-entries li>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+
+
+/* Sound DNA — local evidence cards, theme-aware and narrow-screen friendly. */
+.sound-dna{margin-top:22px;}
+.dna-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0;}
+.dna-dimension{border:1px solid var(--border);border-radius:12px;padding:12px;min-width:0;display:grid;align-content:start;gap:10px;overflow-wrap:anywhere;}
+.dna-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.dna-metrics>div{display:grid;gap:4px;min-width:0;}
+.dna-metrics strong{color:var(--accent);font-size:20px;}
+.dna-metrics span,.dna-leaders li>div>span{font-size:12px;color:var(--muted);}
+.dna-leaders{list-style:none;margin:0;padding:0;display:grid;gap:10px;}
+.dna-leaders li,.dna-leaders li>div:first-child{display:grid;gap:4px;min-width:0;}
+@media(max-width:760px){.dna-grid{grid-template-columns:1fr;}}
