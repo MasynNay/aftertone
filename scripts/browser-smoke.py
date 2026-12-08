@@ -1272,6 +1272,28 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
+        for target in ["sound-dna-heading","discovery-profile-heading","achievement-heading","recap-heading",
+                       "taste-evolution-heading","discovery-trails-heading","journal-heading"]:
+            nav=page.locator(f'.taste-navigator [data-target="{target}"]')
+            nav.focus()
+            page.keyboard.press("Enter")
+            require(page.evaluate("document.activeElement?.id")==target,
+                    f"Taste Map navigation failed to focus {target}")
+        back=page.locator('.taste-section-return button').last
+        back.focus()
+        page.keyboard.press("Enter")
+        require(page.evaluate("document.activeElement?.id")=="taste-nav-heading" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Taste Map return changed history or did not focus navigation")
+        page.set_viewport_size({"width":320,"height":740})
+        require(page.evaluate("""() => {
+            const nav=document.querySelector('.taste-navigator');
+            return nav.scrollWidth<=nav.clientWidth+2 &&
+                   document.documentElement.scrollWidth<=innerWidth+2 &&
+                   [...nav.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44);
+        }"""), "Taste Map navigator overflows or has undersized touch targets at 320px")
+        page.set_viewport_size({"width":1024,"height":800})
+
         require(page.locator('#sound-dna-heading').count()==1 and
                 '1 distinct recorded choice.' in page.locator('#sound-dna-status').inner_text() and
                 'Small sample' in page.locator('#sound-dna-status').inner_text(),
@@ -1326,6 +1348,25 @@ def check_choice_keyboard_focus(browser, base):
         page.keyboard.press("Enter")
         require(not trail.evaluate("(element) => element.open"),
                 'Discovery Trail did not collapse by keyboard')
+        trail.locator('summary').focus()
+        page.keyboard.press("Enter")
+        drill=trail.locator('[data-action="trail-journal"]')
+        date=drill.get_attribute("data-date")
+        path=drill.get_attribute("data-path")
+        drill.focus()
+        page.keyboard.press("Enter")
+        require(date in page.locator('#journal-date-scope').inner_text() and
+                page.locator('[data-action="journal-path"][aria-pressed="true"]').get_attribute("data-path")==path and
+                page.locator('.journal-entries li').count()==1 and
+                page.evaluate("document.activeElement?.id")=="journal-page-status",
+                "Trail drilldown did not apply UTC date and path or preserve focus")
+        page.locator('[data-action="journal-date-clear"]').click()
+        require(page.locator('#journal-date-scope').count()==0 and
+                page.locator('[data-action="journal-path"][aria-pressed="true"]').get_attribute("data-path")==path,
+                "Clear date unexpectedly reset the path filter")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Trail date drilldown changed saved data")
+
         journal_path = page.locator('[data-action="journal-path"]:not([data-path="all"])').first
         journal_path.focus()
         page.keyboard.press("Enter")
