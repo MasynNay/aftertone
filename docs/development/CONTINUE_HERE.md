@@ -1,3 +1,9 @@
+## December 7 — Discovery Trails feature checkpoint
+
+- Independent branch `feature/discovery-trails`, draft [PR #129](https://github.com/MasynNay/aftertone/pull/129), base `7f09b5f`. Code/test head `5381c5cae3c344cdbc5a6a0ee241ac15904e178f`. Derives consecutive recorded-choice groups from the existing journal path classification and UTC dates; unknown dates never imply continuity. Latest eight groups/five recent entries bounded, accurate omitted counts, escaped metadata, native details keyboard interaction. No persistence/provider changes.
+- Five new Node tests and Chromium/Firefox smoke assertions cover route/date boundaries, unknown timestamps, metadata precedence, bounded rendering, HTML escaping, native keyboard expansion and unchanged local progress. Check fresh CI before marking ready. Local full-repository npm execution not performed during this session.
+- Prior Taste Evolution head `5f1d87e` in PR #128 passed [47977483707](https://github.com/MasynNay/aftertone/actions/runs/47977483707), including Node/build and both browser suites. PR #128 and #129 remain separate; resolve overlapping view/browser/docs edits when integrating. Future Trail Explorer, Discovery Missions, Rediscovery, Sound DNA, Taste Twins and Hidden Gems documented as proposals. Real-provider/device and permission gates remain open. No release or Keystoria changes.
+
 ## Latest verified state — December 5, 2026
 
 - Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).
