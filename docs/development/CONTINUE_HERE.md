@@ -1,3 +1,9 @@
+## December 8 — performance/session integration checkpoint
+
+- Prior #131 head `70861434bd6c6289c7179e979bb4ce4653146c07` passed [48082039325](https://github.com/MasynNay/aftertone/actions/runs/48082039325) (Node/build, Chromium and Firefox; deploy skipped), including navigation, UTC drilldown and narrow viewport assertions. Original #121/#122 standalone CI also passed [46191823986](https://github.com/MasynNay/aftertone/actions/runs/46191823986) and [46297146564](https://github.com/MasynNay/aftertone/actions/runs/46297146564).
+- Continued `integration/taste-map-v013` / [#131](https://github.com/MasynNay/aftertone/pull/131). Ported #121 runtime/tests (commits `070ee3c`–`db9f9a1`), #122 runtime/tests (`0b3d866`–`11cb523`) using exact matching hunks plus manual reconciliation of imports/render arguments; preserved journalDate, section focus and all newer panels. Added real-controller synthetic five-preview browser assertion `d108895`. Fresh combined CI required. Original independent PRs remain open; do not merge duplicate changes separately. #126 is still independent. Local full-repo execution not performed.
+- Future ideas: rediscovery queue, discovery missions, operation-count/device benchmark report, session summary and accessible quick actions. Live Deezer playback, written permissions and physical-device review remain unresolved; no release, main or Keystoria changes.
+
 ## December 8 — integrated navigation and drilldown checkpoint
 
 - Prior #131 head `246e2af` passed [47990227378](https://github.com/MasynNay/aftertone/actions/runs/47990227378) including Node/build, Chromium, Firefox; deploy skipped. Standalone #130 corrected run [47989903434](https://github.com/MasynNay/aftertone/actions/runs/47989903434) also passed.
