@@ -6,6 +6,7 @@ import {personalPlaylists,playlistAvailability,playlistBulkPlan,MAX_PERSONAL_PLA
 import {collectionInsights} from '../src/collection-insights.mjs';
 import {listeningRecap} from '../src/listening-recap.mjs';
 import {listeningJournal} from '../src/listening-journal.mjs';
+import {discoveryTrails} from '../src/discovery-trails.mjs';
 import {eligibleChallengeTracks,challengeLibraryPage,defaultChallengeDraft,reconcileChallengeDraft,MAX_CHALLENGE_TRACKS} from '../src/challenge-draft.mjs';
 import {discoveryProfile} from '../src/discovery-profile.mjs';
 import {achievementCabinet,filterAchievements} from '../src/achievements.mjs';
@@ -360,6 +361,20 @@ function createMapSvg(taste) {
   return `<svg class="map-visual" viewBox="0 0 500 410" role="img" aria-label="Taste map showing ${html(entries.map(([genre]) => genre).join(', '))}"><circle class="map-ring" cx="250" cy="205" r="66"/><circle class="map-ring" cx="250" cy="205" r="145"/>${nodes.map((node) => `<line class="map-line" x1="250" y1="205" x2="${node.x.toFixed(1)}" y2="${node.y.toFixed(1)}" />`).join('')}<circle class="map-core" cx="250" cy="205" r="36"/><text x="250" y="209" text-anchor="middle" fill="var(--accent)" font-size="21" font-weight="700">✳</text>${nodes.map((node) => `<circle class="map-node ${node.value === highest ? 'strong-node' : ''}" cx="${node.x.toFixed(1)}" cy="${node.y.toFixed(1)}" r="${clamp(14 + node.value / highest * 14, 15, 30)}"/><text class="map-node-title" x="${node.x.toFixed(1)}" y="${(node.y + 47).toFixed(1)}" text-anchor="middle">${html(node.genre)}</text>`).join('')}</svg>`;
 }
 
+function renderDiscoveryTrails(){
+  const model=discoveryTrails(state.history,catalog);
+  return `<section class="panel discovery-trails" aria-labelledby="discovery-trails-heading">
+    <div class="panel-heading"><div><span class="eyebrow">YOUR ROUTES THROUGH MUSIC</span><h2 id="discovery-trails-heading">Discovery Trails.</h2></div><span class="panel-accent" aria-hidden="true">↗</span></div>
+    <p class="journal-copy">Revisit consecutive recorded Keep/Pass choices grouped by discovery path and UTC date. These are not listening sessions or proof that one song caused another recommendation.</p>
+    <p id="discovery-trails-status" class="journal-copy">${model.decisions?`Showing ${model.trails.length} of ${model.trailCount} recorded trails · ${model.decisions} retained choices.`:'No recorded choices yet. Explore music and Keep or Pass a song to start your first trail.'} ${model.undated?`${model.undated} choices have no reliable date and are shown separately.`:''}</p>
+    ${model.trails.map(trail=>`<details class="discovery-trail" data-trail-path="${html(trail.path)}">
+      <summary><span><strong>${html(trail.label)}</strong><small>${trail.date?html(trail.date)+' UTC':'Date unavailable'}</small></span><span>${trail.kept} kept · ${trail.passed} passed</span></summary>
+      ${trail.omitted?`<p class="journal-copy">Latest ${trail.entries.length} of ${trail.total} choices in this trail; older choices remain in your journal.</p>`:''}
+      <ol class="discovery-trail-entries">${trail.entries.map(entry=>`<li><span class="journal-choice ${entry.action==='like'?'is-keep':'is-pass'}">${entry.action==='like'?'Kept':'Passed'}</span><div><strong>${html(entry.title||'Song title unavailable')}</strong><span>${html(entry.artist||'Artist unavailable')}</span></div></li>`).join('')}</ol>
+    </details>`).join('')}
+  </section>`;
+}
+
 function renderListeningJournal() {
   const journal=listeningJournal(state.history,catalog,{filter:journalFilter,page:journalPage,path:journalPath,query:journalQuery});
   const {counts,paths,entries,filter,path,query,page,pages,start,end,total}=journal;
@@ -434,6 +449,7 @@ function renderTaste() {
   ${renderDiscoveryProfile()}
   ${renderAchievements()}
   ${renderListeningRecap()}
+  ${renderDiscoveryTrails()}
   ${renderListeningJournal()}
   <div class="panel" style="margin-top:22px"><div class="panel-heading"><span class="panel-title">How it gets smarter</span><span class="panel-accent">↗</span></div><div class="insight-list"><div class="insight"><strong>Preference isn't recognition</strong><p>Liking a new sound counts just as much as liking a familiar one. Trivia accuracy is tracked separately so obscure artists still get a fair shot.</p></div><div class="insight"><strong>A little unpredictability is a feature</strong><p>Suggestions balance your genre preferences with new styles and avoid repeatedly playing the same artist. You can still steer your session using a genre filter.</p></div><div class="insight"><strong>Your data belongs to you</strong><p>Your likes, passes and guesses stay in local browser storage. Export them whenever you want. There is no user account or analytics collection.</p></div></div></div></section>`;
 }
