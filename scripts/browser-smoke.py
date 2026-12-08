@@ -1299,6 +1299,19 @@ def check_choice_keyboard_focus(browser, base):
                 'Achievement cabinet lost milestones')
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
                 'Achievement browsing changed saved progress')
+        trail=page.locator('.discovery-trail')
+        require(trail.count()==1 and "1 retained choices" in page.locator('#discovery-trails-status').inner_text(),
+                'Discovery Trails did not reflect the retained choice')
+        trail.locator('summary').focus()
+        page.keyboard.press("Enter")
+        require(trail.evaluate("(element) => element.open") and
+                trail.locator('.discovery-trail-entries li').count()==1,
+                'Discovery Trail did not expand by keyboard')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Discovery Trail browsing changed saved progress')
+        page.keyboard.press("Enter")
+        require(not trail.evaluate("(element) => element.open"),
+                'Discovery Trail did not collapse by keyboard')
         journal_path = page.locator('[data-action="journal-path"]:not([data-path="all"])').first
         journal_path.focus()
         page.keyboard.press("Enter")
