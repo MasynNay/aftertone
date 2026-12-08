@@ -1,3 +1,7 @@
+## Proposed v0.13 — Discovery Trails (December 7, 2026)
+
+- Draft PR #129 introduces expandable recent recorded choice trails grouped by UTC date and path, separating manual search, shared challenge and legacy contexts. Missing dates are individual entries; titles and artists use retained or recovered metadata. Bounded UI, unchanged full journal and local session schema. Five Node regressions and keyboard browser smoke added; CI pending. No new media, provider access or release.
+
 ## v0.12 development — Deployment and P0 reliability verification (December 5, 2026)
 
 - Latest `main` commit `fcd879a` passed [workflow 47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631): Node checks, static build/site validation, Chromium and Firefox smoke tests, GitHub Pages artifact upload and deployment.
