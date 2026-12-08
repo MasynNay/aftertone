@@ -1,3 +1,7 @@
+## Proposed v0.13 — Taste Evolution (December 7, 2026)
+
+- Draft PR #128: Taste Map compares adjacent periods with decision counts, Keeps, keep rate and identified artists; warns about missing/limited evidence. Uses existing local history, no new data or provider requests. Added Node and browser regressions; pending CI, not released.
+
 ## v0.12 development — Deployment and P0 reliability verification (December 5, 2026)
 
 - Latest `main` commit `fcd879a` passed [workflow 47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631): Node checks, static build/site validation, Chromium and Firefox smoke tests, GitHub Pages artifact upload and deployment.
