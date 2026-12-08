@@ -7,6 +7,7 @@ const clean=value=>typeof value==='string'?value.trim():'';
 const pathLabels={familiar:'Comfort Zone',balanced:'New Territory',explore:'Wild Card',search:'Manual search',challenge:'Shared challenge',legacy:'Earlier / unspecified'};
 export const JOURNAL_PATHS=Object.freeze(['all',...Object.keys(pathLabels)]);
 const eventPath=event=>['search','challenge'].includes(event.context)?event.context:['familiar','balanced','explore'].includes(event.route)?event.route:'legacy';
+export {pathLabels as JOURNAL_PATH_LABELS,eventPath as journalEventPath};
 export function listeningJournal(history=[],catalog=[],{filter='all',page=1,path='all',query=''}={}) {
   const byId=new Map(catalog.filter(t=>t?.id).map(t=>[t.id,t]));
   const counts={all:0,like:0,pass:0};
