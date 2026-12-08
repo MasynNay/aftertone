@@ -7,7 +7,7 @@ import {loadQuizStats,saveQuizStats,nextQuizStats} from '/src/quiz-progress.mjs'
 import { loadState, saveState } from '/src/persistence.mjs';
 import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, restoreProgressBackup } from '/src/progress-backup.mjs';
 import { encodeChallenge, decodeChallenge, isPublicDeezerChallengeId } from '/src/challenge.mjs';
-import { createViews } from './views.js';
+import { createViews,TASTE_SECTIONS } from './views.js';
 import { html, urlSafe, tag, setTextIfChanged } from './view-utils.js';
 import { THEMES, THEME_IDS } from '/src/themes.mjs';
 import { matchesLanguage, likelyMusicRecording } from '/src/recording-quality.mjs';
@@ -40,7 +40,7 @@ import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
-import {JOURNAL_FILTERS,JOURNAL_PATHS} from '/src/listening-journal.mjs';
+import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
 const main = document.querySelector('#main-content');
 const modalRoot = document.querySelector('#modal-root');
@@ -291,7 +291,7 @@ const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
 let recapPeriod='all'; // Read-only recap date range.
-let journalFilter='all',journalPage=1,journalPath='all',journalQuery=''; // Read-only Taste Map browsing.
+let journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all'; // Read-only Taste Map browsing.
 // Undo for the most recent removal remains visible while this tab is open.
 let lastRemovedFavorite = null;
 let pointerStart = null;
@@ -1488,7 +1488,7 @@ function render() {
   updateChrome();
   const activeFeed=view==='discover'?getFeed():null;
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
-  const pages = createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,recapPeriod,removedFavorite: lastRemovedFavorite,
+  const pages = createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
     feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
   const side = $('#sidebar-preferences');
@@ -2851,6 +2851,29 @@ document.addEventListener('click', async (event) => {
       if (returnFocus) restoreDecisionFocus('undo');
       return toast('Last choice undone.');
     }
+    case 'taste-section': {
+      if(view!=='taste'||!main.contains(action))return;
+      const targetId=action.dataset.target;
+      if(targetId!=='taste-nav-heading'&&!TASTE_SECTIONS.some(([id])=>id===targetId))return;
+      const target=document.getElementById(targetId);
+      if(!target||!main.contains(target))return;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      return;
+    }
+    case 'trail-journal': {
+      if(view!=='taste'||!main.contains(action)||!JOURNAL_PATHS.includes(action.dataset.path)||
+        action.dataset.path==='all'||!validJournalDate(action.dataset.date)||action.dataset.date==='all')return;
+      journalDate=action.dataset.date;journalPath=action.dataset.path;
+      journalFilter='all';journalQuery='';journalPage=1;render();
+      $('#journal-page-status')?.focus({preventScroll:true});
+      $('#journal-page-status')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      return;
+    }
+    case 'journal-date-clear': {
+      if(view!=='taste')return;
+      journalDate='all';journalPage=1;render();$('#journal-page-status')?.focus();return;
+    }
     case 'open-discovery-profile': {
       profileDimension='artists';profileDirection='all';
       goTo('taste');$('#discovery-profile-heading')?.focus();return;
@@ -2893,7 +2916,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'recap-artist': {
       if(view!=='taste'||!action.dataset.artist)return;
-      journalQuery=action.dataset.artist.slice(0,120);journalFilter='all';journalPath='all';journalPage=1;
+      journalQuery=action.dataset.artist.slice(0,120);journalFilter='all';journalPath='all';journalDate='all';journalPage=1;
       render();$('#journal-page-status')?.focus();return;
     }
     case 'journal-filter': {
@@ -2914,7 +2937,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'journal-clear': {
       if(view!=='taste')return;
-      journalFilter='all';journalPath='all';journalQuery='';journalPage=1;render();
+      journalFilter='all';journalPath='all';journalQuery='';journalDate='all';journalPage=1;render();
       $('#journal-search')?.focus({preventScroll:true});return;
     }
     case 'journal-page': {
