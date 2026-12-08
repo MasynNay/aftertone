@@ -1,3 +1,7 @@
+## v0.12 reliability follow-up (December 7, 2026)
+
+- Static API requests that are already canceled now reject before returning metadata or beginning provider work. Added cancellation regression coverage and a package-version consistency assertion for health metadata. PR #127 validation of the expanded change is pending; no release.
+
 ## v0.12 reliability — static health version alignment (December 7, 2026)
 
 - Corrected the GitHub Pages `/api/health` response, which still advertised `0.10.1` after the repository's published package/release had advanced to `0.11.0`. The endpoint now reports `0.11.0`; a focused adapter regression asserts the health payload's status, app name, version and static mode.
