@@ -201,6 +201,31 @@ test('health endpoint reports the current published application version',async()
   assert.equal(response.status,200);
   assert.equal(payload.status,'ok');
   assert.equal(payload.name,'AFTERTONE');
-  assert.equal(payload.version,'0.11.0');
+  const {readFileSync}=await import('node:fs');
+  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+  assert.equal(payload.version,pkg.version);
   assert.equal(payload.mode,'static-deezer');
+});
+
+test('pre-aborted static requests reject before returning cached data or starting provider work',async()=>{
+  const controller=new AbortController();
+  controller.abort();
+  const before=invoked.length;
+  for(const path of ['/api/health','/api/catalog','/api/discover','/api/audio?id=deezer:100','/api/unknown']){
+    await assert.rejects(apiFetch(path,{signal:controller.signal}),{name:'AbortError'});
+  }
+  const request=new Request('https://aftertone.masynnay.com/api/catalog',{signal:controller.signal});
+  await assert.rejects(apiFetch(request),{name:'AbortError'});
+  await assert.rejects(apiFetch(request,{signal:undefined}),{name:'AbortError'});
+  assert.equal(invoked.length,before);
+  assert.equal((await apiFetch(request,{signal:null})).status,200);
+  assert.equal((await apiFetch(request,{signal:new AbortController().signal})).status,200);
+  assert.equal((await result('/api/health')).response.status,200);
+});
+
+test('pre-aborted static request preserves explicit cancellation reason',async()=>{
+  const controller=new AbortController();
+  const reason=new Error('Superseded by a new search');
+  controller.abort(reason);
+  await assert.rejects(apiFetch('/api/catalog',{signal:controller.signal}),error=>error===reason);
 });
