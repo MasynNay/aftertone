@@ -3364,3 +3364,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .dna-leaders{list-style:none;margin:0;padding:0;display:grid;gap:10px;}
 .dna-leaders li,.dna-leaders li>div:first-child{display:grid;gap:4px;min-width:0;}
 @media(max-width:760px){.dna-grid{grid-template-columns:1fr;}}
+
+
+/* Integrated Taste Map section navigation. */
+.taste-navigator{margin:16px 0;display:grid;gap:12px;}
+.taste-nav-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;}
+.taste-nav-grid button{min-height:44px;text-align:left;white-space:normal;overflow-wrap:anywhere;}
+.taste-section-return{display:flex;justify-content:flex-end;margin:8px 0 16px;}
+.taste-section-return button,.trail-journal-link{min-height:44px;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
+.taste-navigator h2,.sound-dna h2,.discovery-profile h2,.achievement-cabinet h2,.listening-recap h2,#taste-evolution-heading,.discovery-trails h2,.listening-journal h2,#journal-page-status{scroll-margin-block-start:90px;}
+.taste-navigator h2:focus-visible,.sound-dna h2:focus-visible,.discovery-profile h2:focus-visible,.achievement-cabinet h2:focus-visible,.listening-recap h2:focus-visible,#taste-evolution-heading:focus-visible,.discovery-trails h2:focus-visible,.listening-journal h2:focus-visible,#journal-page-status:focus-visible{outline:2px solid var(--accent);outline-offset:4px;}
+.trail-journal-link{margin-bottom:12px;}
+.listening-recap .taste-evolution-table,.listening-recap .evolution-genre-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;}
+.listening-recap .taste-evolution-table th,.listening-recap .taste-evolution-table td,.listening-recap .evolution-genre-table th,.listening-recap .evolution-genre-table td{padding:8px;border-bottom:1px solid var(--border);}
+@media(max-width:480px){.taste-nav-grid{grid-template-columns:1fr;}.taste-section-return button{width:100%;}}
