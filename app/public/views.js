@@ -1,6 +1,7 @@
 import { computeTaste } from '../src/taste.mjs';
 import {collectionFacets,collectionPageModel,collectionSearchKey} from '../src/collection-pagination.mjs';
 import {buildSavedQueue} from '../src/saved-playback.mjs';
+import {rediscoveryPlans,REDISCOVERY_LIMIT} from '../src/rediscovery.mjs';
 import {smartPlaylists} from '../src/smart-playlists.mjs';
 import {personalPlaylists,playlistAvailability,playlistBulkPlan,MAX_PERSONAL_PLAYLISTS,MAX_PLAYLIST_MEMBERS} from '../src/personal-playlists.mjs';
 import {collectionInsights} from '../src/collection-insights.mjs';
@@ -263,6 +264,16 @@ function renderSmartPlaylists(){
   <div class="smart-mix-detail"><strong>${html(selected.name)}</strong><p>${html(selected.description)} · ${selected.trackIds.length} saved songs</p><div class="saved-playback-controls"><button type="button" class="accent-button" data-action="saved-playback-start" data-kind="smart">Play Mix</button><button type="button" class="secondary-button" data-action="saved-playback-start" data-kind="smart" data-shuffle="true">Shuffle Mix</button></div>
   <ol class="smart-mix-tracks">${selected.trackIds.slice(0,6).map(id=>{const t=lookup(id);return `<li><strong>${html(t?.title||'Saved song')}</strong><span>${html(t?.artist||'')}</span></li>`;}).join('')}</ol>${selected.trackIds.length>6?`<p class="journal-copy">And ${selected.trackIds.length-6} more saved songs.</p>`:''}</div>`:'<p class="empty-micro">Save music to unlock your first Smart Mix.</p>'}</section>`;
 }
+function renderRediscovery(){
+  const model=rediscoveryPlans(state.favorites,catalog,state.history);
+  return `<section class="panel rediscovery" aria-labelledby="rediscovery-heading"><div class="panel-heading"><div><span class="eyebrow">FIND IT AGAIN</span><h2 id="rediscovery-heading">Rediscovery.</h2></div><span class="panel-accent" aria-hidden="true">↺</span></div>
+    <p class="journal-copy">Replay up to ${REDISCOVERY_LIMIT} saved audio-preview candidates per session using your current Collection and actual choices. This is not a record of when you last listened. No new votes, playback until you press Play, or extra tracking.</p>
+    <p class="journal-copy">${model.eligible} of ${model.saved} saved recordings have loaded audio-preview metadata. Availability is confirmed only when playing.</p>
+    <div class="rediscovery-grid">${model.plans.map(plan=>`<article class="rediscovery-plan"><h3>${html(plan.name)}</h3><p>${html(plan.description)}</p><p class="journal-copy">${plan.ids.length} of ${plan.available} matching candidates</p>
+      ${plan.ids.length?`<ol>${plan.ids.slice(0,3).map(id=>{const t=lookup(id);return `<li>${html(t?.title||'Song title unavailable')} · ${html(t?.artist||'Artist unavailable')}</li>`;}).join('')}</ol>`:'<p class="empty-micro">No matching saved previews yet.</p>'}
+      <button type="button" class="secondary-button" data-action="saved-playback-start" data-kind="rediscovery" data-rediscovery="${html(plan.id)}" ${plan.ids.length?'':'disabled'}>Play ${html(plan.name)}</button></article>`).join('')}</div>
+    </section>`;
+}
 function renderSavedPlayback(){
   return `<section class="panel saved-playback" aria-label="Saved preview player">
   <h2>Listen to your Collection.</h2><p class="journal-copy">Play short audio previews in saved order or shuffle. Unavailable metadata and video-only entries are excluded. Playback stops on failure or when leaving Collection; it never records votes.</p>
@@ -331,6 +342,7 @@ function renderCollection() {
   ${renderCollectionInsights(insights,{genre,mood})}
   ${renderCollectionRecovery()}
   ${renderSavedPlayback()}
+  ${renderRediscovery()}
   ${renderSmartPlaylists()}
   ${renderPersonalPlaylists(items)}
   ${removedFavorite && !state.favorites.includes(removedFavorite.id) ? `<div class="collection-removal-notice"><p role="status" aria-live="polite">Removed “${html(removedFavorite.title)}” from Collection.</p><button type="button" class="secondary-button" data-action="undo-remove-favorite">Undo Remove</button></div>` : ''}
