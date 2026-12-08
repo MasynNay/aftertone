@@ -1,3 +1,7 @@
+## Proposed v0.13 — artist and genre exploration (December 7, 2026)
+
+- Expanded draft PR #128: compare identified artists shared or exclusive to each adjacent period; show genre decision/Keep counts, metadata coverage and bounded rankings. Do not imply first-ever discovery or lifetime favorites. Added regression tests for missing evidence, label normalization, escaping and bounded output; browser assertions verify disclosure. Initial comparison CI passed; expanded CI pending.
+
 ## Proposed v0.13 — Taste Evolution (December 7, 2026)
 
 - Draft PR #128: Taste Map compares adjacent periods with decision counts, Keeps, keep rate and identified artists; warns about missing/limited evidence. Uses existing local history, no new data or provider requests. Added Node and browser regressions; pending CI, not released.
