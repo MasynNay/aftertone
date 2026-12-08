@@ -1,3 +1,7 @@
+## v0.12 static API cancellation follow-up (December 7, 2026)
+
+- PR #127 now also rejects pre-aborted requests before routing, including metadata-only endpoints that previously returned successful responses. Tests cover inherited/overridden signals, no provider work, explicit cancellation reasons and subsequent healthy requests. The health version test compares against package.json to catch future version drift. Earlier health-only head passed Actions run [47885953933](https://github.com/MasynNay/aftertone/actions/runs/47885953933); expanded head awaits CI. No live-provider or rights validation.
+
 ## v0.12 reliability — static health version alignment (December 7, 2026)
 
 - Corrected the GitHub Pages `/api/health` response, which still advertised `0.10.1` after the repository's published package/release had advanced to `0.11.0`. The endpoint now reports `0.11.0`; a focused adapter regression asserts the health payload's status, app name, version and static mode.
@@ -171,3 +175,20 @@ The older [NEXT_STEPS.md](NEXT_STEPS.md) records ideas from the early prototype 
 **v0.12 adaptive discovery ranking (November 28, 2026):** Local recency and confidence weighted artist, genre and mood signals, mode-aware scoring, distinct-artist candidate cohorts, and same-size graph refresh. No external analytics, new provider contracts or persistence changes. Synthetic checks do not establish real-world recommendation quality.
 
 **v0.12 advanced playlist tools (November 28, 2026):** Full-filter bulk additions, unique playlist duplication, reorder by title/artist/reverse, metadata CSV and backup order comparison. Existing collection, playlist schema and preview behavior preserved. Full CI and physical-device review required.
+
+
+## Post-v0.12 product exploration — proposed December 7, 2026
+
+These are proposed milestones, not shipped features or release commitments. Complete the v1.0 reliability, accessibility and rights gates first; prototype only with authorized media and synthetic test fixtures. Preserve the current free, local-first experience and original app.
+
+| Candidate | Product value | First acceptance slice |
+| --- | --- | --- |
+| Discovery trails | Explain and revisit a sequence of recommendations rather than just individual songs | Local trail of existing listening decisions with actual recommendation evidence, resume/clear controls and no fabricated similarity |
+| Personal listening quests | Turn discovery into a repeatable personal challenge | Opt-in genre/era/artist-diversity quests computed from verified existing decisions, no autoplay farming, no separate account |
+| Collection lab | Make a large library genuinely useful | Duplicate recording review with preview before changes, reversible actions, complete backup/export and accessible keyboard navigation |
+| Duels seasons | Extend existing leagues and rivalries into repeat play | Local season organizer and archived standings, deterministic scoring/tie rules, resumable rounds, no fake opponents or votes |
+| Taste evolution | Show how preferences change over time | Compare two date ranges using retained evidence, disclose missing metadata and small samples, no invented listening time |
+| Privacy-first diagnostics | Help listeners diagnose provider/preview failures without exposing their history | Explicit copyable redacted support report; classify timeout, quota, blocked playback and empty results, no track IDs, credentials or telemetry by default |
+| Portable challenge packs | Share curated discovery goals beyond an individual duel | Versioned metadata/ID-only import with bounded validation and clear missing-provider behavior; no audio, lyrics or artwork bundled; authorization review before public sharing expansion |
+
+Suggested sequencing: (1) finish current open PR review and physical-device acceptance; (2) diagnostics and collection lab; (3) trails and taste evolution; (4) quests and seasons; (5) sharing only after provider rights review. Each approved slice requires unit regressions, Chromium/Firefox mobile and keyboard checks, backup/migration validation where relevant, and a documented no-release-until-verified checkpoint.
