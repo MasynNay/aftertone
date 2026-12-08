@@ -544,6 +544,13 @@ h1 em {
   transition: transform .16s;
 }
 
+/* A swipeable card should not select its track copy while a pointer is down. */
+.listening-card.swipe-pending,
+.listening-card.swipe-pending * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .listening-card::before {
   content: '';
   position: absolute;
@@ -3340,6 +3347,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-paths h3{margin:0;font-size:18px;}
 .profile-path-grid p{margin:0;font-size:12px;color:var(--muted);}
 @media(max-width:600px){.profile-path-grid{grid-template-columns:1fr;}.profile-signal{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr);}.profile-signal button{grid-column:1/-1;}.profile-coverage>div{padding:8px;}.profile-coverage strong{font-size:17px;}}
+
+.preview-budget{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,140px);gap:6px 10px;align-items:center;margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:10px;min-width:0;}
+.preview-budget label{font-size:12px;color:var(--text);}.preview-budget select{min-height:44px;min-width:0;width:100%;}.preview-budget p,.preview-budget small{grid-column:1/-1;margin:0;font-size:12px;color:var(--muted);}
 
 
 /* Read-only Discovery Trails: native details keep keyboard semantics. */
