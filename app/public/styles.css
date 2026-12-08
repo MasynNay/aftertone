@@ -3378,3 +3378,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .listening-recap .taste-evolution-table,.listening-recap .evolution-genre-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;}
 .listening-recap .taste-evolution-table th,.listening-recap .taste-evolution-table td,.listening-recap .evolution-genre-table th,.listening-recap .evolution-genre-table td{padding:8px;border-bottom:1px solid var(--border);}
 @media(max-width:480px){.taste-nav-grid{grid-template-columns:1fr;}.taste-section-return button{width:100%;}}
+
+/* Prevent min-content sizing from forcing horizontal mobile overflow. */
+.discovery-grid>div,.right-column,.right-column>.panel{min-width:0;}
+@media(max-width:900px){.right-column{grid-template-columns:repeat(2,minmax(0,1fr));}.right-column .secondary-button{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;}}
