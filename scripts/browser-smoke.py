@@ -1315,6 +1315,12 @@ def check_choice_keyboard_focus(browser, base):
                 "Recap activity chart/table did not change together")
         require(page.evaluate("document.activeElement?.dataset?.period")=="7",
                 "Recap date selection lost keyboard focus")
+        require(page.locator('[aria-labelledby="taste-evolution-heading"]').get_attribute("data-days")=="7",
+                "Taste Evolution did not follow the selected recap period")
+        require(page.locator('.taste-evolution-table tbody tr').count()==2 and
+                "Record choices in both periods" in page.locator('#taste-evolution-summary').inner_text(),
+                "Taste Evolution did not disclose missing comparison evidence")
+
         page.locator('[data-action="recap-period"][data-period="all"]').click()
         page.locator('[data-action="recap-artist"]').first.click()
         require(page.locator('#journal-search').input_value() != "" and
