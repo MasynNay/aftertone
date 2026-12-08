@@ -1,3 +1,23 @@
+## Integrated v0.13 candidate — December 7, 2026
+
+- Draft PR #131 brings together the API reliability fix, Taste Evolution, Discovery Trails and Sound DNA with combined browser assertions and new cross-feature regressions. Corrected a Chromium test selector collision without changing the expected seven-day count. Combined validation pending; no release.
+
+## Proposed v0.13 — Sound DNA (December 7, 2026)
+
+- Draft PR #130 adds a local musical preference snapshot with distinct recorded choices, artist/genre/mood breadth, repeated Keeps, concentration and explicit coverage, separated by discovery context. Responsive accessible panels and calculation details. Seven Node tests plus keyboard/storage-neutral browser assertions added. No new persistence, provider calls, media or licensing claims. CI pending; not released.
+
+## Proposed v0.13 — Discovery Trails (December 7, 2026)
+
+- Draft PR #129 introduces expandable recent recorded choice trails grouped by UTC date and path, separating manual search, shared challenge and legacy contexts. Missing dates are individual entries; titles and artists use retained or recovered metadata. Bounded UI, unchanged full journal and local session schema. Five Node regressions and keyboard browser smoke added; CI pending. No new media, provider access or release.
+
+## Proposed v0.13 — artist and genre exploration (December 7, 2026)
+
+- Expanded draft PR #128: compare identified artists shared or exclusive to each adjacent period; show genre decision/Keep counts, metadata coverage and bounded rankings. Do not imply first-ever discovery or lifetime favorites. Added regression tests for missing evidence, label normalization, escaping and bounded output; browser assertions verify disclosure. Initial comparison CI passed; expanded CI pending.
+
+## Proposed v0.13 — Taste Evolution (December 7, 2026)
+
+- Draft PR #128: Taste Map compares adjacent periods with decision counts, Keeps, keep rate and identified artists; warns about missing/limited evidence. Uses existing local history, no new data or provider requests. Added Node and browser regressions; pending CI, not released.
+
 ## v0.12 reliability follow-up (December 7, 2026)
 
 - Static API requests that are already canceled now reject before returning metadata or beginning provider work. Added cancellation regression coverage and a package-version consistency assertion for health metadata. PR #127 validation of the expanded change is pending; no release.
