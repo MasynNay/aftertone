@@ -62,7 +62,8 @@ export function tasteEvolution(history=[],catalog=[],{period='30',now=Date.now()
     to:new Date(to).toISOString().slice(0,10),...emptyCounts(),artists:0,unknownArtist:0,keepRate:null});
   const current=makeWindow(start,today),previous=makeWindow(previousStart,start-DAY);
   const byId=new Map(catalog.filter(t=>t?.id).map(t=>[t.id,t]));
-  const currentArtists=new Set(),previousArtists=new Set();
+  const currentArtists=new Map(),previousArtists=new Map();
+  const currentGenres=new Map(),previousGenres=new Map();
   let undated=0;
   for(const e of history){
     if(!e?.id||!['like','pass'].includes(e.action))continue;
@@ -71,15 +72,30 @@ export function tasteEvolution(history=[],catalog=[],{period='30',now=Date.now()
     const recent=e.at>=start;
     const window=recent?current:previous,artists=recent?currentArtists:previousArtists;
     add(window,e.action);
-    const artist=known(e.artist)||known(byId.get(e.id)?.artist);
-    if(artist)artists.add(collectionSearchKey(artist));else window.unknownArtist++;
+    const track=byId.get(e.id);
+    const artist=known(e.artist)||known(track?.artist);
+    if(artist)group(artists,artist,e.action);else window.unknownArtist++;
+    const genre=known(e.genre)||known(track?.genre);
+    if(genre)group(recent?currentGenres:previousGenres,genre,e.action);
   }
   for(const [window,artists] of [[current,currentArtists],[previous,previousArtists]]){
     window.artists=artists.size;
     if(window.total)window.keepRate=Math.round(100*window.kept/window.total);
   }
   const comparable=current.total>0&&previous.total>0;
+  // Only compare observed artist names, not assumed lifetime discoveries.
+  const overlap=[...currentArtists.keys()].filter(key=>previousArtists.has(key)).length;
+  const artistComparable=currentArtists.size>0&&previousArtists.size>0;
+  const genres=[...new Set([...currentGenres.keys(),...previousGenres.keys()])].map(key=>{
+    const recent=currentGenres.get(key),earlier=previousGenres.get(key);
+    return {label:recent?.label??earlier.label,current:recent?.total??0,previous:earlier?.total??0,
+      currentKept:recent?.kept??0,previousKept:earlier?.kept??0};
+  }).sort((a,b)=>(b.current+b.previous)-(a.current+a.previous)||a.label.localeCompare(b.label));
+  const coverage=map=>[...map.values()].reduce((sum,row)=>sum+row.total,0);
   return {days,current,previous,undated,comparable,
     lowSample:comparable&&(current.total<5||previous.total<5),
-    keepRateDelta:comparable?current.keepRate-previous.keepRate:null};
+    keepRateDelta:comparable?current.keepRate-previous.keepRate:null,
+    artistOverlap:artistComparable?{shared:overlap,currentOnly:currentArtists.size-overlap,previousOnly:previousArtists.size-overlap}:null,
+    genreCoverage:{current:coverage(currentGenres),previous:coverage(previousGenres)},
+    genreCount:genres.length,genres:genres.slice(0,6)};
 }
