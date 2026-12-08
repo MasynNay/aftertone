@@ -1,3 +1,7 @@
+## December 8 — Rediscovery validation follow-up
+
+- [48106894795](https://github.com/MasynNay/aftertone/actions/runs/48106894795) on `fdb5a4a`: 595 of 596 Node tests passed; one existing pagination assertion searched all rendered HTML for an early song title, now intentionally shown by Rediscovery. Scoped that assertion to actual `track-tile` articles in `fce8ebc`, retaining the original counts and page membership checks. Fresh CI required; no browser result for the failed run.
+
 ## December 8 — Rediscovery checkpoint
 
 - Prior #131 head `ff7c4f528ca85400500ee0e73e0d18a93e9fe7f4` passed [48102991364](https://github.com/MasynNay/aftertone/actions/runs/48102991364) (Node/build, Chromium, Firefox; deployment skipped). This verifies performance, preview limits, swipe changes and existing Taste Map together.
