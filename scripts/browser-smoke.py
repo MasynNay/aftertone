@@ -1320,6 +1320,13 @@ def check_choice_keyboard_focus(browser, base):
         require(page.locator('.taste-evolution-table tbody tr').count()==2 and
                 "Record choices in both periods" in page.locator('#taste-evolution-summary').inner_text(),
                 "Taste Evolution did not disclose missing comparison evidence")
+        require(page.locator('#evolution-artists-heading').count()==1 and
+                "Identify artists in both periods" in page.locator('[aria-labelledby="evolution-artists-heading"]').inner_text(),
+                "Taste Evolution invented artist overlap without previous evidence")
+        require(page.locator('#evolution-genres-heading').count()==1 and
+                "Genre details available" in page.locator('[aria-labelledby="evolution-genres-heading"]').inner_text(),
+                "Taste Evolution omitted genre coverage")
+
 
         page.locator('[data-action="recap-period"][data-period="all"]').click()
         page.locator('[data-action="recap-artist"]').first.click()
