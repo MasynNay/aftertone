@@ -1,3 +1,56 @@
+## Integrated Taste Map release candidate — December 7, 2026
+
+- Draft [PR #131](https://github.com/MasynNay/aftertone/pull/131), branch `integration/taste-map-v013`, combines #127 API reliability and #128 Taste Evolution, #129 Discovery Trails and #130 Sound DNA. No merge to main or deployment. Original PRs remain intact; review integrated CI before selecting the consolidated release path.
+- #128 and #129 passed individual Node/Chromium/Firefox checks. #130 run [47989225698](https://github.com/MasynNay/aftertone/actions/runs/47989225698) passed Node/build but Chromium failed because a generic recap table selector counted Sound DNA rows. Corrected selector on #130 at `5a302f5` and integrated branch; same seven-day count assertion retained. Full combined CI pending. Cross-feature Node regressions verify agreement, unique headings, empty states and storage neutrality.
+- Next proposed milestone: a **Taste Map section navigator** with keyboard focus and mobile anchors; **Trail-to-Journal drilldown** with exact date/path filters; **Sound DNA aggregate export preview** with explicit metadata coverage; **Rediscovery sessions** using the existing saved queue. Acceptance: no data loss, no automatic provider traffic, 320px layout, keyboard navigation, full combined browser tests. Prioritize completing integration rather than piling up overlapping branches. #121/#122/#126 remain separate; real-device checks and #2/#3 provider/rights gates remain open.
+
+## Sound DNA — proposed v0.13 evidence snapshot (December 7, 2026)
+
+- Draft [PR #130](https://github.com/MasynNay/aftertone/pull/130) adds Sound DNA to Taste Map: distinct retained Keep/Pass counts, artist/genre/mood breadth, repeated Keeps, leading-label share, metadata coverage and separate path breakdown. Descriptive raw counts are not adaptive recommendation scores, personality judgments, inferred listening time or audio analysis. Missing data and small samples are disclosed; no new tracking or provider calls. Seven Node tests and browser assertions added; CI pending.
+- Verified related feature branches: Taste Evolution [#128](https://github.com/MasynNay/aftertone/pull/128) [CI 47977483707](https://github.com/MasynNay/aftertone/actions/runs/47977483707); Discovery Trails [#129](https://github.com/MasynNay/aftertone/pull/129) [CI 47979900874](https://github.com/MasynNay/aftertone/actions/runs/47979900874); static API reliability [#127](https://github.com/MasynNay/aftertone/pull/127) [CI 47975037396](https://github.com/MasynNay/aftertone/actions/runs/47975037396). Independent green PRs are not a tested integrated release. Reconcile shared views, styles, smoke tests and docs on a dedicated integration branch; require full combined CI and no loss of either feature before the separate release workflow. Keep #121/#122/#126 under independent review.
+
+### Future product proposals — next acceptance slices
+
+| Concept | First implementation and proof |
+| --- | --- |
+| Sound DNA export | Opt-in local text/JSON aggregate only; explicit preview and metadata coverage; no track IDs, audio, private history or auto-sharing. Test bounded output, safe text and empty history. |
+| Discovery time capsule | Locally saved user-created aggregate snapshot with date and schema version; compare to current state without rewriting past choices; explicit delete/export and migration tests. |
+| Taste Map navigation | Add keyboard-accessible section navigation and collapse long panels without changing preference data; test 320px, zoom, focus order and return. |
+| Rediscovery queue | Opt-in saved-track preview queue selected from existing favorites; use existing player and neutral skip; no extra votes or invented last-played history. Test failures, cancellation and queue integrity. |
+| Discovery Missions | Explicit local goals using actual distinct Keep/Pass and available metadata, not playback time or streak penalties. Test Undo/restore and missing metadata. |
+| Provider readiness dashboard | Local, redacted status and retry diagnostics; no live probe without user action/authorization; no secrets, URLs containing tokens or listening history in exports. |
+
+These are proposed slices, not release promises. Consolidate and test existing work first. Preserve free access, current visuals, local privacy, existing save formats and original app. Public media/share expansion remains gated on rights review (#3); live playback and physical-device acceptance remain open.
+
+## Discovery Trails — proposed v0.13 first slice (December 7, 2026)
+
+- Draft [PR #129](https://github.com/MasynNay/aftertone/pull/129) adds expandable trails in Taste Map: consecutive retained Keep/Pass decisions grouped by recorded route and UTC date. Manual search, shared challenge and earlier unspecified paths remain distinct. Unknown dates are shown independently. No implied recommendation causality, session duration or lifetime completeness. Latest eight trails and five recent entries per trail are bounded; the existing full journal remains intact. New Node and browser regressions; CI pending.
+- [PR #128](https://github.com/MasynNay/aftertone/pull/128) head `5f1d87e` passed [47977483707](https://github.com/MasynNay/aftertone/actions/runs/47977483707) including Node/build, Chromium and Firefox. These branches are independent; reconcile overlapping views, tests and docs during review. Neither is published.
+
+### Additional proposed product milestones
+
+| Idea | Acceptance slice and boundary |
+| --- | --- |
+| Trail Explorer | Filter and page through all retained trails by route/date; explicit journal drilldown; no new tracking. |
+| Discovery Missions | Optional personal goals based on actual distinct recorded choices; no streak pressure, fabricated activity, or penalties for skipping. |
+| Rediscovery Mode | Revisit saved favorites with a neutral, opt-in queue; no changes to Keep/Pass history without a deliberate choice. |
+| Sound DNA | Summarize observed artist, genre and mood signals with evidence coverage and clear small-sample warnings; never infer personality. |
+| Taste Twins | Compare two voluntarily exported, locally processed aggregate profiles; no accounts, track history upload or automatic sharing; review privacy and provider rights before any public exchange. |
+| Hidden Gems | Explore lower-popularity recordings only where provider metadata supports that description; explain missing popularity data and respect request limits. |
+
+Ideas are proposals, not release promises. Prioritize current PR review and physical-device acceptance, then Trail Explorer/Rediscovery and Sound DNA. Any sharing/media expansion requires authorization review. Every implementation needs bounded rendering, accessibility, storage-neutrality or migration tests, and Chromium/Firefox checks.
+
+## Taste Evolution — artist and genre exploration follow-up (December 7, 2026)
+
+- Initial PR [#128](https://github.com/MasynNay/aftertone/pull/128) head `27ed152` passed [47976527551](https://github.com/MasynNay/aftertone/actions/runs/47976527551), including Node/build and Chromium/Firefox. Expanded implementation compares artist-name overlap and up to six genres across adjacent windows, with explicit metadata coverage and missing-evidence states. New regressions and browser assertions require fresh CI.
+- Proposed next slices: **Sound DNA** — transparent preference dimensions, coverage and evidence, no personality inference; **Discovery Trails** — chronological recorded choices grouped by route and context, not fabricated recommendation causality; **Music Time Machine** — opt-in decade sessions using existing filters, with unavailable catalog recovery; **Personal Festivals** — local lineup from saved artists, editable and exportable as text; **Annual Recap** — local calendar-year summary with incomplete-history disclosure and optional privacy-safe export. These are exploration proposals, not committed release promises. Keep all read-only prototypes independent of provider approval; any new media or public sharing requires rights review. Acceptance: bounded rendering, accessible controls, no new telemetry, no destructive changes, synthetic cross-browser checks and manual device review.
+
+## Taste Evolution — proposed v0.13 first slice (December 7, 2026)
+
+- Draft PR [#128](https://github.com/MasynNay/aftertone/pull/128) adds a read-only adjacent 7/30-day comparison inside Taste Map, based on retained Keep/Pass choices. No new persistence, media or provider calls. UTC windows, partial day, missing date/artist data and low samples are disclosed. Node and browser regressions added; CI pending.
+- Next candidate slices: show newly explored versus returning identified artists; compare genre signals with explicit coverage; add optional decision-history drilldown by exact date range; prototype local Discovery Trails based on recorded route and context rather than invented recommendation causality. Keep comparisons descriptive, preserve exports, and require mobile/keyboard tests. Proposed work is not shipped or a release promise.
+- Separate [PR #127](https://github.com/MasynNay/aftertone/pull/127) passed [47975037396](https://github.com/MasynNay/aftertone/actions/runs/47975037396) with Node/build, Chromium and Firefox; its broader proposed roadmap remains on that branch. Neither PR establishes media rights or live playback.
+
 ## v0.12 static API cancellation follow-up (December 7, 2026)
 
 - PR #127 now also rejects pre-aborted requests before routing, including metadata-only endpoints that previously returned successful responses. Tests cover inherited/overridden signals, no provider work, explicit cancellation reasons and subsequent healthy requests. The health version test compares against package.json to catch future version drift. Earlier health-only head passed Actions run [47885953933](https://github.com/MasynNay/aftertone/actions/runs/47885953933); expanded head awaits CI. No live-provider or rights validation.
