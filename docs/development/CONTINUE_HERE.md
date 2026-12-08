@@ -1,3 +1,9 @@
+## December 7 — Taste Evolution feature checkpoint
+
+- Branch `feature/taste-evolution-comparison`, draft [PR #128](https://github.com/MasynNay/aftertone/pull/128), base `7f09b5f`. Implementation/test commits `eb26a1b`, `f706636`, `af874b1`, `4c7709f`. Compare adjacent UTC calendar windows; 7-day selection compares two weeks, 30-day/All history compares two 30-day windows. Current day partial, no invented activity, explicit missing/low evidence. Existing session schema unchanged.
+- Browser smoke asserts selected recap period updates comparison and one-sided evidence is disclosed; existing storage-neutrality assertion remains. Node regressions cover boundaries, normalization and accessible markup. Local git ls-remote failed DNS; Node 22.16.0/npm 10.9.2 available but full checkout unavailable. Check latest PR workflow before marking ready; real device/provider checks and rights issues #2/#3 remain open.
+- PR #127 final previous head passed [47975037396](https://github.com/MasynNay/aftertone/actions/runs/47975037396), including Node/build and both browser suites. Leave separate PRs unmerged; reconcile overlapping docs and browser-test edits during review. No release, no Keystoria modifications.
+
 ## Latest verified state — December 5, 2026
 
 - Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).
