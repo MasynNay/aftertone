@@ -1,3 +1,7 @@
+## Integrated candidate — Rediscovery (December 8, 2026)
+
+- Added three opt-in saved-preview queues: First Keeps, Artist Variety and Unfamiliar Keeps. Each contains at most ten candidates, with explicit evidence rules, honest empty states, keyboard-accessible controls, repeat initially off and focus restored on stop. Existing saved playback and history unchanged. Prior integrated CI passed; new Node/browser validation pending. No release.
+
 ## Integrated candidate — performance and preview limits (December 8, 2026)
 
 - Ported #121 catalog identity index, cache invalidation, shared candidate context, lazy view lookup, idempotent player updates and mobile min-width fixes into #131; ported #122 optional 5/10/20/30 completed automatic-preview limits (default unlimited) and swipe-selection guard. Preserved existing feature tests, reconciled controller/view/test changes, and added browser coverage for finite budget completion, neutral votes and manual restart. Prior integrated CI passed; expanded combined CI pending. No release or provider authorization.
