@@ -1,3 +1,9 @@
+## December 8 — integrated navigation and drilldown checkpoint
+
+- Prior #131 head `246e2af` passed [47990227378](https://github.com/MasynNay/aftertone/actions/runs/47990227378) including Node/build, Chromium, Firefox; deploy skipped. Standalone #130 corrected run [47989903434](https://github.com/MasynNay/aftertone/actions/runs/47989903434) also passed.
+- Continued branch `integration/taste-map-v013` with implementation `6b92470`, `fbc481a`, `8be8e46`, `28dacba`, `f154eaa`; regression commits `8dd594e`, `bee6382`, `cce0f8b`. Seven-target navigator moves focus/scroll without rerendering; trail drilldown applies UTC date/path to the full journal, labels scope honestly and supports clearing date only. Shared date key, no persistence changes. Added Node date/filter/paging and markup tests plus keyboard/320px browser assertions; current CI pending. No local full-repository testing performed.
+- Next: confirm expanded CI, fix failures, review #131 as consolidated candidate (not a published v0.13 release), then consider date-range explorer/aggregate export. Other PRs #121/#122/#126 remain independent. #2/#3 live provider and rights verification and physical-device checks remain open. No main/release/Keystoria changes.
+
 ## December 7 — Integrated Taste Map checkpoint
 
 - Draft [PR #131](https://github.com/MasynNay/aftertone/pull/131), branch `integration/taste-map-v013`, based on #127 verified head `842d9ae` with models/tests/views from #128, #129 and #130. Runtime/test head `e9ccbe69e64f28a2a26b3adb16b84cfdc8996918`. Reconciled shared views, CSS and browser assertions, preserved each independent regression suite and added two combined tests. No main changes or release.
