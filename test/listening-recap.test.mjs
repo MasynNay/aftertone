@@ -77,3 +77,40 @@ test('Taste Map includes an accessible comparison table with small-sample disclo
   assert.match(html,/data-days="7"/);assert.match(html,/Keep rate change: \+100 percentage points/);
   assert.match(html,/Small sample/);assert.match(html,/2 decisions have unidentified artists/);
 });
+
+
+test('artist overlap compares normalized identities only when both periods have evidence',()=>{
+  const earlier=now-7*86400000;
+  const h=[{id:'a',action:'like',artist:'Beyoncé',at:now},
+    {id:'b',action:'pass',artist:'Beyonce',at:earlier},
+    {id:'c',action:'like',artist:'New Artist',at:now},
+    {id:'d',action:'like',artist:'Earlier Artist',at:earlier},
+    {id:'e',action:'pass',artist:'Unknown artist',at:now},
+    {id:'f',action:'skip',artist:'Not a choice',at:now}];
+  const r=tasteEvolution(h,[],{period:'7',now});
+  assert.deepEqual(r.artistOverlap,{shared:1,currentOnly:1,previousOnly:1});
+  assert.equal(r.current.unknownArtist,1);
+  assert.equal(tasteEvolution(h.slice(0,1),[],{period:'7',now}).artistOverlap,null);
+});
+test('genre comparisons merge normalized labels, report coverage, and bound output',()=>{
+  const earlier=now-7*86400000;
+  const h=[{id:'a',action:'like',genre:'Póp',at:now},
+    {id:'b',action:'pass',genre:'Pop',at:earlier},
+    {id:'c',action:'like',genre:'unknown',at:earlier},
+    {id:'d',action:'pass',at:now}];
+  const r=tasteEvolution(h,[{id:'c',genre:'Rock'}],{period:'7',now});
+  assert.deepEqual(r.genreCoverage,{current:1,previous:2});
+  assert.deepEqual(r.genres[0],{label:'Póp',current:1,previous:1,currentKept:1,previousKept:0});
+  assert.equal(r.genres[1].current,0);
+  const many=Array.from({length:30},(_,i)=>({id:'g'+i,action:'like',genre:'Genre '+i,at:now}));
+  const bounded=tasteEvolution(many,[],{now});
+  assert.equal(bounded.genreCount,30);assert.equal(bounded.genres.length,6);
+  assert.equal(bounded.genreCoverage.current,30);
+});
+test('Taste Evolution escapes genre names and discloses one-sided artist evidence',()=>{
+  const state={...createInitialState(),history:[{id:'a',action:'like',artist:'Artist',genre:'<unsafe-genre>',at:Date.now()}]};
+  const html=createViews({state,catalog:[],current:null,allGenres:['all'],challengeIds:[],challengeResponses:[],recapPeriod:'7'}).renderTaste();
+  assert.match(html,/Identify artists in both periods/);
+  assert.match(html,/Genre details available for 1\/1 current decisions and 0\/0 previous decisions/);
+  assert.match(html,/&lt;unsafe-genre&gt;/);assert.doesNotMatch(html,/<unsafe-genre>/);
+});
