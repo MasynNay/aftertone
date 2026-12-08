@@ -267,8 +267,8 @@ function renderSmartPlaylists(){
 function renderRediscovery(){
   const model=rediscoveryPlans(state.favorites,catalog,state.history);
   return `<section class="panel rediscovery" aria-labelledby="rediscovery-heading"><div class="panel-heading"><div><span class="eyebrow">FIND IT AGAIN</span><h2 id="rediscovery-heading">Rediscovery.</h2></div><span class="panel-accent" aria-hidden="true">↺</span></div>
-    <p class="journal-copy">Replay up to ${REDISCOVERY_LIMIT} saved audio-preview candidates per session using your current Collection and actual choices. This is not a record of when you last listened. No new votes, playback until you press Play, or extra tracking.</p>
-    <p class="journal-copy">${model.eligible} of ${model.saved} saved recordings have loaded audio-preview metadata. Availability is confirmed only when playing.</p>
+    <p class="journal-copy">Replay up to ${REDISCOVERY_LIMIT} saved audio-preview candidates per session using your current Collection and actual choices. This is not a record of when you last listened. Playback begins only when you press Play. These sessions create no new votes or extra tracking.</p>
+    <p class="journal-copy">${model.eligible} of ${model.saved} saved recordings have loaded audio-preview candidates. Availability is confirmed only when playing.</p>
     <div class="rediscovery-grid">${model.plans.map(plan=>`<article class="rediscovery-plan"><h3>${html(plan.name)}</h3><p>${html(plan.description)}</p><p class="journal-copy">${plan.ids.length} of ${plan.available} matching candidates</p>
       ${plan.ids.length?`<ol>${plan.ids.slice(0,3).map(id=>{const t=lookup(id);return `<li>${html(t?.title||'Song title unavailable')} · ${html(t?.artist||'Artist unavailable')}</li>`;}).join('')}</ol>`:'<p class="empty-micro">No matching saved previews yet.</p>'}
       <button type="button" class="secondary-button" data-action="saved-playback-start" data-kind="rediscovery" data-rediscovery="${html(plan.id)}" ${plan.ids.length?'':'disabled'}>Play ${html(plan.name)}</button></article>`).join('')}</div>
