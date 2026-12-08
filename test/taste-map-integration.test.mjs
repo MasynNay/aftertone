@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createViews} from '../app/public/views.js';
+import {createViews,TASTE_SECTIONS} from '../app/public/views.js';
 import {createInitialState} from '../app/src/taste.mjs';
 import {soundDNA} from '../app/src/sound-dna.mjs';
 import {discoveryTrails} from '../app/src/discovery-trails.mjs';
@@ -34,4 +34,21 @@ test('combined Taste Map renders all feature empty states without inventing evid
   assert.match(markup,/Record choices in both periods to compare keep rates/);
   assert.match(markup,/No recorded choices yet. Explore music/);
   assert.doesNotMatch(markup,/NaN|Infinity/);
+});
+
+test('Taste Map navigation has unique, focusable targets and every dated trail has a journal drilldown',()=>{
+  const state={...createInitialState(),history:[{id:'deezer:1',action:'like',route:'balanced',at:Date.UTC(2026,0,1)}]};
+  const markup=createViews({state,catalog:[],current:null,allGenres:['all'],challengeIds:[],challengeResponses:[],journalDate:'2026-01-01',journalPath:'balanced'}).renderTaste();
+  assert.match(markup,/aria-labelledby="taste-nav-heading"/);
+  assert.equal(TASTE_SECTIONS.length,7);
+  for(const [id] of TASTE_SECTIONS){
+    assert.equal(markup.split('id="'+id+'"').length-1,1);
+    assert.match(markup,new RegExp('data-target="'+id+'" aria-controls="'+id+'"'));
+    const heading=markup.match(new RegExp('<h[23][^>]*id="'+id+'"[^>]*>'))?.[0];
+    assert.ok(heading?.includes('tabindex="-1"'),id);
+  }
+  assert.match(markup,/data-action="trail-journal" data-path="balanced" data-date="2026-01-01"/);
+  assert.match(markup,/Date filter: 2026-01-01 UTC/);
+  assert.match(markup,/data-action="journal-date-clear"/);
+  assert.equal((markup.match(/data-target="taste-nav-heading"/g)||[]).length,6);
 });
