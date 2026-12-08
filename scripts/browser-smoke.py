@@ -4696,6 +4696,26 @@ def check_collection_preview_a11y_and_timeupdate(browser, base):
         page.locator('[data-action="saved-playback-stop"]').click()
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==snapshot,
                 'Saved playback or Smart Mix changed progress')
+        require(page.locator('.rediscovery-plan').count()==3 and
+                page.locator('[data-rediscovery="unfamiliar-keeps"]').is_disabled(),
+                'Rediscovery invented unfamiliar evidence')
+        first_keeps=page.locator('[data-rediscovery="first-keeps"]')
+        first_keeps.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("""() => document.querySelector('#saved-playback-toggle')?.textContent==='Pause'""",timeout=TIMEOUT)
+        require(page.locator('#saved-playback-title').inner_text()=='Fixture Melody 01' and
+                'First Keeps · 1 of 10' in page.locator('#saved-playback-status').inner_text(),
+                'Rediscovery did not honor bounded saved order')
+        page.locator('#saved-playback-next').click()
+        page.wait_for_function("""() => document.querySelector('#saved-playback-title')?.textContent==='Fixture Melody 02' &&
+          document.querySelector('#saved-playback-toggle')?.textContent==='Pause'""",timeout=TIMEOUT)
+        page.locator('[data-action="saved-playback-stop"]').click()
+        require(page.evaluate("document.activeElement?.dataset?.rediscovery")=="first-keeps" and
+                not page.locator('#saved-playback-panel').is_visible(),
+                'Rediscovery stop did not restore focus or close player')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==snapshot,
+                'Rediscovery playback manufactured choices or changed saved songs')
+
         
         # Pending browser playback should announce Cancel, then restore Listen
         # after a second activation without affecting saved history.
