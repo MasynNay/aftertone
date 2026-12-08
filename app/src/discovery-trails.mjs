@@ -1,10 +1,9 @@
 /** Read-only stretches of consecutive retained choices, not inferred
  * recommendation edges, sessions, or elapsed listening time. */
-import {JOURNAL_PATH_LABELS,journalEventPath} from './listening-journal.mjs';
+import {JOURNAL_PATH_LABELS,journalEventPath,journalDateKey} from './listening-journal.mjs';
 export const TRAIL_LIMIT=8;
 export const TRAIL_ENTRY_LIMIT=5;
 const clean=value=>typeof value==='string'?value.trim():'';
-const validAt=(at,now)=>Number.isSafeInteger(at)&&at>0&&at<=8640000000000000&&at<=now;
 
 export function discoveryTrails(history=[],catalog=[],{now=Date.now()}={}){
   const clock=Number.isSafeInteger(now)&&now>0&&now<=8640000000000000?now:Date.now();
@@ -15,7 +14,7 @@ export function discoveryTrails(history=[],catalog=[],{now=Date.now()}={}){
     if(!event?.id||!['like','pass'].includes(event.action))continue;
     decisions++;
     const path=journalEventPath(event);
-    const date=validAt(event.at,clock)?new Date(event.at).toISOString().slice(0,10):null;
+    const date=journalDateKey(event.at,clock);
     if(!date)undated++;
     // A missing date cannot establish continuity. Do not merge it into
     // a dated stretch or into another unknown-date choice.
