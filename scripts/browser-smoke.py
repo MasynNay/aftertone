@@ -1272,6 +1272,20 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
+        require(page.locator('#sound-dna-heading').count()==1 and
+                '1 distinct recorded choice.' in page.locator('#sound-dna-status').inner_text() and
+                'Small sample' in page.locator('#sound-dna-status').inner_text(),
+                'Sound DNA did not reflect the retained Keep with sample disclosure')
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                'Sound DNA calculation explanation did not expand by keyboard')
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open") and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Sound DNA browsing changed saved progress or lost native interaction')
+
         negative=page.locator('[data-action="profile-direction"][data-value="negative"]')
         negative.focus()
         page.keyboard.press("Enter")
