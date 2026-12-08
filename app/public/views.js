@@ -385,6 +385,16 @@ function renderTasteEvolution(){
     <h3 id="taste-evolution-heading">Taste Evolution</h3>
     <p class="journal-copy">Compare adjacent ${evolution.days}-day periods using recorded choices. Dates use UTC; today is incomplete. All history uses a 30-day comparison.</p>
     <div class="recap-table-scroll"><table class="taste-evolution-table"><thead><tr><th scope="col">Period</th><th scope="col">Decisions</th><th scope="col">Kept</th><th scope="col">Keep rate</th><th scope="col">Artists</th></tr></thead><tbody>${row('Current',evolution.current)}${row('Previous',evolution.previous)}</tbody></table></div>
+    <div class="recap-rankings">
+      <div class="recap-ranking" aria-labelledby="evolution-artists-heading"><h3 id="evolution-artists-heading">Artist exploration</h3>
+        ${evolution.artistOverlap?`<div class="recap-metrics"><div><strong>${evolution.artistOverlap.currentOnly}</strong><span>Current period only</span></div><div><strong>${evolution.artistOverlap.shared}</strong><span>Both periods</span></div><div><strong>${evolution.artistOverlap.previousOnly}</strong><span>Previous period only</span></div></div>`:'<p class="empty-micro">Identify artists in both periods to compare overlap.</p>'}
+        <p class="journal-copy">Based on identified artist names in these two periods, not first-ever discoveries or lifetime favorites.</p>
+      </div>
+      <div class="recap-ranking" aria-labelledby="evolution-genres-heading"><h3 id="evolution-genres-heading">Genre exploration</h3>
+        <p class="journal-copy">Genre details available for ${evolution.genreCoverage.current}/${evolution.current.total} current decisions and ${evolution.genreCoverage.previous}/${evolution.previous.total} previous decisions.</p>
+        ${evolution.genres.length?`<div class="recap-table-scroll"><table class="evolution-genre-table"><thead><tr><th scope="col">Genre</th><th scope="col">Current kept / choices</th><th scope="col">Previous kept / choices</th></tr></thead><tbody>${evolution.genres.map(g=>`<tr><th scope="row">${html(g.label)}</th><td>${g.currentKept}/${g.current}</td><td>${g.previousKept}/${g.previous}</td></tr>`).join('')}</tbody></table></div><p class="journal-copy">Showing ${evolution.genres.length} of ${evolution.genreCount} identified genres by combined decision count. Zero means no recorded choices in that period.</p>`:'<p class="empty-micro">No identified genres in these periods.</p>'}
+      </div>
+    </div>
     <p id="taste-evolution-summary" class="journal-copy">${!evolution.comparable?'Record choices in both periods to compare keep rates.':`Keep rate change: ${signed(evolution.keepRateDelta)} percentage points.${evolution.lowSample?' Small sample: treat this as descriptive only.':''}`} ${evolution.undated?evolution.undated+' undated or future-dated decisions excluded. ':''}${evolution.current.unknownArtist+evolution.previous.unknownArtist?evolution.current.unknownArtist+evolution.previous.unknownArtist+' decisions have unidentified artists. ':''}This describes your recorded choices, not listening time or a prediction of your taste.</p>
   </section>`;
 }
