@@ -3392,3 +3392,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Prevent min-content sizing from forcing horizontal mobile overflow. */
 .discovery-grid>div,.right-column,.right-column>.panel{min-width:0;}
 @media(max-width:900px){.right-column{grid-template-columns:repeat(2,minmax(0,1fr));}.right-column .secondary-button{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;}}
+
+/* Rediscovery reuses the saved-preview player; cards remain compact on phones. */
+.rediscovery{margin:20px 0;min-width:0;}
+.rediscovery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.rediscovery-plan{display:grid;gap:8px;align-content:start;min-width:0;border:1px solid var(--border);border-radius:12px;padding:12px;overflow-wrap:anywhere;}
+.rediscovery-plan h3,.rediscovery-plan p{margin:0;}
+.rediscovery-plan ol{padding-inline-start:18px;margin:0;font-size:12px;color:var(--muted);}
+.rediscovery-plan button{min-height:44px;white-space:normal;max-width:100%;}
+@media(max-width:760px){.rediscovery-grid{grid-template-columns:1fr;}}
