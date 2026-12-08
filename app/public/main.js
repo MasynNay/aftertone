@@ -37,6 +37,7 @@ import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs'
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
+import {rediscoveryPlans} from '/src/rediscovery.mjs';
 import {editPersonalPlaylist,personalPlaylists,playlistBulkPlan,personalPlaylistCsv} from '/src/personal-playlists.mjs';
 import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
@@ -2971,7 +2972,7 @@ document.addEventListener('click', async (event) => {
       main.querySelector('#journal-page-status')?.focus();
       return;
     }
-    case 'saved-playback-start': return startSavedPlayback(action.dataset.kind,action.dataset.shuffle==='true');
+    case 'saved-playback-start': return startSavedPlayback(action.dataset.kind,action.dataset.shuffle==='true',action.dataset.rediscovery);
     case 'saved-playback-toggle': {
       if(view!=='collection'||!savedPlayback)return;
       const s=savedPlayback,id=s.ids[s.index];
@@ -2983,7 +2984,10 @@ document.addEventListener('click', async (event) => {
     case 'saved-playback-next': return moveSavedPlayback(1);
     case 'saved-playback-repeat': savedPlaybackRepeat=!savedPlaybackRepeat;return updatePlaybackView();
     case 'saved-playback-stop': {
-      stopContinuous();main.querySelector('[data-action="saved-playback-start"]')?.focus({preventScroll:true});return;
+      const rediscoveryId=savedPlayback?.rediscoveryId;
+      stopContinuous();
+      const origin=rediscoveryId?[...main.querySelectorAll('[data-action="saved-playback-start"][data-kind="rediscovery"]')].find(button=>button.dataset.rediscovery===rediscoveryId):null;
+      (origin||main.querySelector('[data-action="saved-playback-start"]'))?.focus({preventScroll:true});return;
     }
     case 'personal-playlist-copy':
     case 'personal-playlist-export':
@@ -3497,16 +3501,18 @@ main.addEventListener('pointercancel', (event) => {clearSwipeGesture(event.point
 main.addEventListener('lostpointercapture', (event) => {clearSwipeGesture(event.pointerId);});
 window.addEventListener('blur', () => {clearSwipeGesture();});
 
-function startSavedPlayback(kind,shuffle=false){
-  if(view!=='collection'||modal)return;
+function startSavedPlayback(kind,shuffle=false,rediscoveryId=''){
+  if(view!=='collection'||modal||!['collection','playlist','smart','rediscovery'].includes(kind))return;
   const selected=personalPlaylists(state).find(p=>p.id===personalPlaylistId);
   const smart=kind==='smart'?smartPlaylists(state.favorites,catalog,state.history).find(p=>p.id===smartPlaylistId):null;
-  if((kind==='playlist'&&!selected)||(kind==='smart'&&!smart))return;
-  const ids=kind==='playlist'?selected.trackIds:kind==='smart'?smart.trackIds:state.favorites;
+  const rediscovery=kind==='rediscovery'?rediscoveryPlans(state.favorites,catalog,state.history).plans.find(p=>p.id===rediscoveryId):null;
+  if((kind==='playlist'&&!selected)||(kind==='smart'&&!smart)||(kind==='rediscovery'&&!rediscovery))return;
+  const ids=kind==='playlist'?selected.trackIds:kind==='smart'?smart.trackIds:rediscovery?rediscovery.ids:state.favorites;
   const queue=buildSavedQueue(ids,state.favorites,catalog,{shuffle});
   if(!queue.length)return toast('No saved audio previews are available in this selection.');
   stopContinuous();
-  savedPlayback={ids:queue,index:0,name:kind==='playlist'?selected.name:kind==='smart'?smart.name:'Your Collection',running:true,done:false};
+  if(rediscovery)savedPlaybackRepeat=false;
+  savedPlayback={ids:queue,index:0,name:kind==='playlist'?selected.name:kind==='smart'?smart.name:rediscovery?rediscovery.name:'Your Collection',running:true,done:false,rediscoveryId:rediscovery?.id??null};
   void togglePlayback(lookup(queue[0]));
 }
 function moveSavedPlayback(direction,automatic=false){
