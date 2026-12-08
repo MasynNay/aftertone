@@ -31,6 +31,10 @@ AFTERTONE isn't another playlist you scroll past. Choose a listening mode, hear 
 
 Use **Keep** and **Pass** to guide discoveries, save favorites to your collection, import playlist ideas, explore your taste, and play Music Duels. The full browser app includes local progress backup and restore, audio volume controls and selectable themes.
 
+## Development preview
+
+The unpublished [integrated candidate (PR #131)](https://github.com/MasynNay/aftertone/pull/131) brings together Taste Evolution, Sound DNA, Discovery Trails, mobile performance and optional listening-session limits. Those features passed the combined [automated workflow](https://github.com/MasynNay/aftertone/actions/runs/48102991364). A new Rediscovery section for replaying saved previews is under fresh validation. These changes are not represented as available on the current public deployment. Automated fixtures do not establish live playback or third-party media rights.
+
 ## Screenshots
 
 These are captures of the working AFTERTONE app, with fictional test tracks and placeholder artwork so the demonstration does not reproduce commercial cover art. The Duels captures show an actual four-song bracket and its completed podium. These images **do not** verify live music playback, provider availability or music-use rights. [How the screenshots were verified](docs/SCREENSHOT_PROVENANCE.md).
