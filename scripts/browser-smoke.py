@@ -1272,7 +1272,7 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
-        for target in ["sound-dna-heading","discovery-profile-heading","achievement-heading","recap-heading",
+        for target in ["sound-dna-heading","discovery-profile-heading","achievement-heading","missions-heading","recap-heading",
                        "taste-evolution-heading","discovery-trails-heading","journal-heading"]:
             nav=page.locator(f'.taste-navigator [data-target="{target}"]')
             nav.focus()
@@ -1294,6 +1294,29 @@ def check_choice_keyboard_focus(browser, base):
         }"""), "Taste Map navigator overflows or has undersized touch targets at 320px")
         page.set_viewport_size({"width":1024,"height":800})
 
+        require(page.locator('.mission-card').count()==4 and
+                'No mission selected' in page.locator('#mission-status').inner_text(),
+                'Missions did not start as optional goals')
+        goal=page.locator('[data-action="mission-select"][data-value="five-choices"]')
+        goal.focus()
+        page.keyboard.press("Enter")
+        require('Five discoveries · 1/5' in page.locator('#mission-status').inner_text() and
+                goal.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value")=="five-choices",
+                'Mission selection lost progress or focus')
+        today=page.locator('[data-action="mission-period"][data-value="today"]')
+        today.focus()
+        page.keyboard.press("Enter")
+        require(today.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value")=="today",
+                'Mission period did not retain focus')
+        page.locator('[data-action="mission-period"][data-value="7"]').click()
+        require('1/5' in page.locator('#mission-status').inner_text(),
+                'Mission period round-trip changed retained choice evidence')
+        page.locator('[data-action="mission-select"][data-value="none"]').click()
+        require('No mission selected' in page.locator('#mission-status').inner_text() and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Mission opt-out changed saved data')
         require(page.locator('#sound-dna-heading').count()==1 and
                 '1 distinct recorded choice.' in page.locator('#sound-dna-status').inner_text() and
                 'Small sample' in page.locator('#sound-dna-status').inner_text(),
