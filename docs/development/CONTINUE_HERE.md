@@ -1,3 +1,9 @@
+## December 8 — Discovery Missions checkpoint
+
+- Prior #131 head `a43b21f6e11427265ed8eccee0863bbe9c9475b2` passed [48107194159](https://github.com/MasynNay/aftertone/actions/runs/48107194159) (Node/build, Chromium and Firefox; deploy skipped). Rediscovery and its scoped pagination correction are verified together.
+- Continued `integration/taste-map-v013`: model/test/controller/view/style/browser/integration commits `c0f2548`–`b0d2ba3`; actual Undo browser regression `5a9a6e5`. Four optional goals, UTC today/7-day period, distinct latest ordinary-discovery evidence, context and metadata disclosure, tab-only selection, focus preservation and progress reversal. No storage schema changes, new provider traffic or playback automation. Fresh CI required. No local full checkout/test performed.
+- Future roadmap slices: mission pathways, context chip, session recap, time capsule, comparison studio and release acceptance matrix. #126 rights outreach remains separate; physical-device/live provider/permission checks remain unresolved. No release, main or Keystoria changes.
+
 ## December 8 — Rediscovery validation follow-up
 
 - [48106894795](https://github.com/MasynNay/aftertone/actions/runs/48106894795) on `fdb5a4a`: 595 of 596 Node tests passed; one existing pagination assertion searched all rendered HTML for an early song title, now intentionally shown by Rediscovery. Scoped that assertion to actual `track-tile` articles in `fce8ebc`, retaining the original counts and page membership checks. Fresh CI required; no browser result for the failed run.
