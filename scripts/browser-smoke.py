@@ -1310,7 +1310,24 @@ def check_choice_keyboard_focus(browser, base):
         require(today.get_attribute("aria-pressed")=="true" and
                 page.evaluate("document.activeElement?.dataset?.value")=="today",
                 'Mission period did not retain focus')
-        page.locator('[data-action="mission-period"][data-value="7"]').click()
+        # Changing a mission period rebuilds Taste Map, but an expanded
+        # explanation belongs to the same view and should stay open.
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Sound DNA explanation did not open")
+        page.evaluate("""() => document.querySelector(
+          '[data-action="mission-period"][data-value="7"]').click()""")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Taste Map redraw collapsed the Sound DNA explanation")
+        # Explicit period selection intentionally moves focus to the period.
+        require(page.evaluate("document.activeElement?.dataset?.value")=="7",
+                "Mission period action lost its intended focus")
+        method.focus()
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Sound DNA explanation did not close")
         require('1/5' in page.locator('#mission-status').inner_text(),
                 'Mission period round-trip changed retained choice evidence')
         page.locator('[data-action="mission-select"][data-value="none"]').click()
@@ -6364,6 +6381,10 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
               document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
             """,timeout=TIMEOUT)
             current_song=page.locator("#listening-card").get_attribute("aria-label")
+            # Actual automatic track replacement must not steal focus from
+            # song-independent recap or goal controls.
+            auxiliary=page.locator('#session-recap-reset') if completed%2 else page.locator('.mission-context [data-action="open-missions"]')
+            auxiliary.focus()
             page.evaluate("""() => {
               const audio=document.querySelector('#player');
               audio.currentTime=22;
@@ -6381,6 +6402,8 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
                         page.locator("#stop-session").is_hidden() and
                         "Limit reached" in page.locator('#preview-budget-status').inner_text(),
                         "Fifth completed clip did not hold the final unrated song")
+            require(auxiliary.evaluate("(element) => document.activeElement===element"),
+                    "Automatic preview completion lost auxiliary control focus")
         require(choices()==before,"Automatic preview budget manufactured votes")
         require(page.locator('#session-recap-automatic').inner_text()=="5" and
                 page.locator('#session-recap-keeps').inner_text()=="0" and
