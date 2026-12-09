@@ -1,3 +1,7 @@
+## Integrated candidate — accessibility and navigation stabilization (December 9, 2026)
+
+- Preserve focus on visible song-independent recap and mission controls through automatic preview/card redraw; preserve the open Sound DNA explanation while Taste Map redraws. Artist draft navigation now suppresses initial preview prewarm as well as top-up. Added two Node structural regressions and expanded browser checks. Prior artist shortcut CI passed; current exact-head validation pending.
+
 ## Integrated candidate — saved artist discovery shortcut (December 8, 2026)
 
 - Added accessible Explore artist buttons to eligible Collection cards. They prepare a search draft in Discovery without submitting, starting playback or changing saved progress. Preserve collection filters and sort when returning. Invalid metadata and shared challenges excluded. Two Node regressions and a browser flow added; previous recap CI passed, new combined validation pending.
