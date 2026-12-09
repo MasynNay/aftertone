@@ -1,3 +1,7 @@
+## December 9 — catalog recovery regression
+
+Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
+
 ## Integrated candidate — accessibility and navigation stabilization (December 9, 2026)
 
 - Preserve focus on visible song-independent recap and mission controls through automatic preview/card redraw; preserve the open Sound DNA explanation while Taste Map redraws. Artist draft navigation now suppresses initial preview prewarm as well as top-up. Added two Node structural regressions and expanded browser checks. Prior artist shortcut CI passed; current exact-head validation pending.
