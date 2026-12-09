@@ -46,3 +46,19 @@ test('mission controls display selected goal and coverage without changing state
  assert.match(createViews(args).renderTaste(),/No mission selected/);
  assert.equal(JSON.stringify(state),before);
 });
+
+test('discovery goal context follows actual evidence and never exposes challenge or blind song metadata',()=>{
+ const state={...createInitialState(),blind:true,history:[e('a',{at:Date.now(),title:'PRIVATE SONG',artist:'PRIVATE ARTIST'})]};
+ const args={state,catalog:[],current:null,allGenres:['all'],challengeIds:[],challengeResponses:[],activeMission:'five-choices'};
+ const render=(extra={})=>createViews({...args,...extra}).renderDiscovery();
+ const section=html=>html.match(/<section class="mission-context"[\s\S]*?<\/section>/)?.[0]||'';
+ const normal=section(render());
+ assert.match(normal,/1\/5 · Last 7 days UTC/);
+ assert.doesNotMatch(normal,/PRIVATE SONG|PRIVATE ARTIST/);
+ assert.match(section(render({searchQuery:'Artist'})),/Manual search does not count/);
+ assert.match(section(render({activeMission:'wild-card'})),/Only Wild Card choices count/);
+ assert.match(section(render({activeMission:''})),/Choose a discovery goal/);
+ assert.equal(section(render({challengeIds:['deezer:123']})),'');
+ assert.match(section(render({state:restoreLastChoice(state)})),/0\/5/);
+ assert.doesNotMatch(section(render({activeMission:'invalid'})),/Selected goal progress/);
+});
