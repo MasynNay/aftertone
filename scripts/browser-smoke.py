@@ -621,6 +621,14 @@ def check_catalog_outage_recovery(browser, base):
         }""")
         require(saved_after == saved_before,
                 "Provider outage/retry must not count as a listening vote or modify favorites")
+        # Recovery must not silently start continuous playback. The user
+        # explicitly retried catalog discovery, not the audio player.
+        require(page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
+                "Catalog retry unexpectedly started playback")
+        require(page.locator("#stop-session").is_hidden(),
+                "Catalog retry unexpectedly started a continuous listening session")
+        require(page.locator("#player").evaluate("(audio) => audio.paused"),
+                "Catalog retry left the audio element playing")
         require(not errors, "Browser exceptions during outage/retry: " + "; ".join(errors))
         print(f"PASS {browser.browser_type.name} Deezer outage -> Retry Discovery -> recovered, no reload or votes")
     except Exception:
