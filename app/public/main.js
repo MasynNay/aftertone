@@ -166,6 +166,7 @@ let quizSession = null;
 let quizStats = loadQuizStats(localStorage);
 let current = null;
 let renderedListeningTrackId = null; // private: never expose blind-mode identity in card HTML
+let deferDiscoveryPrewarm=false; // Only during navigation to an editable artist draft.
 // Per-timeupdate progress may change, but hundreds of Collection buttons do
 // not. Resync controls only on playback changes or a full view rebuild.
 let previewButtonStateKey = null;
@@ -1471,7 +1472,8 @@ function goTo(nextView,{deferTopUp=false}={}) {
   if(previousView==='discover'&&nextView!=='discover')cancelStaleDiscovery(null);
   view = nextView;
   setMobileFiltersOpen(false);
-  render();
+  deferDiscoveryPrewarm=deferTopUp;
+  try {render();} finally {deferDiscoveryPrewarm=false;}
   // Moving focus to the named main landmark announces the destination once.
   main.focus({preventScroll:true});
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -1494,6 +1496,16 @@ function render() {
   // Only restore an interactive player's focus if it is still the SAME song.
   // A navigation, deliberate new song or hidden control must not steal focus.
   const focusedOldControl=document.activeElement;
+  // These controls belong to the listening room, not to a particular song.
+  // Autoplay/catalog redraws must not strand focus when the card changes.
+  const discoveryAuxSelector=view==='discover'&&main.contains(focusedOldControl)
+    ? ['#session-recap-toggle','#session-recap-reset',
+       '.mission-context [data-action="open-missions"]',
+       '.mission-context [data-action="mission-dismiss"]'].find(selector=>focusedOldControl.matches?.(selector))
+    : null;
+  const dnaMethod=view==='taste'?main.querySelector('.dna-method'):null;
+  const dnaMethodOpen=Boolean(dnaMethod?.open);
+  const dnaMethodFocused=Boolean(dnaMethod?.querySelector('summary')===focusedOldControl);
   // Live provider updates rebuild sidebar HTML even when the mobile Filters
   // dialog is open. Keep focus on the same Done/expand control after redraw.
   const focusedMobileFilterAction=view==='discover' &&
@@ -1649,7 +1661,23 @@ function render() {
        !replacement.closest('[hidden], [inert]') && replacement.getClientRects().length)
       replacement.focus({preventScroll:true});
   }
-  if (view === 'discover' && current) prewarm(current);
+  // Restore only the exact auxiliary control, never a rating or another
+  // song's action. Do not compete with modal/drawer focus or navigation.
+  if(discoveryAuxSelector&&view==='discover'&&!modal&&!challengeIds.length&&
+     !document.body.classList.contains('mobile-filters-open')){
+    const replacement=main.querySelector(discoveryAuxSelector);
+    if(replacement&&!replacement.disabled&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
+      replacement.focus({preventScroll:true});
+  }
+  if(dnaMethod&&view==='taste'){
+    const replacement=main.querySelector('.dna-method');
+    if(replacement){
+      replacement.open=dnaMethodOpen;
+      if(dnaMethodFocused&&!modal&&!replacement.closest('[hidden], [inert]'))
+        replacement.querySelector('summary')?.focus({preventScroll:true});
+    }
+  }
+  if (view === 'discover' && current && !deferDiscoveryPrewarm) prewarm(current);
   if (view === 'duels') refreshDuelAvailability();
   if (view === 'duels' && selectedDuelId) {
     const bracket=duelTournaments.find(t=>t.id===selectedDuelId);
