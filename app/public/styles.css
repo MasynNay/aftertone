@@ -3431,3 +3431,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .session-recap-metrics>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
 .session-recap-metrics strong{font-size:20px;color:var(--accent);}
 .session-recap-metrics span{font-size:12px;color:var(--muted);}
+
+/* Explicit saved-artist search draft; no provider action until submit. */
+.saved-artist-search{width:100%;min-height:44px;margin-top:8px;white-space:normal;overflow-wrap:anywhere;}
