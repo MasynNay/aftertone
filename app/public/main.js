@@ -40,6 +40,7 @@ import {MISSION_IDS,MISSION_PERIODS} from '/src/discovery-missions.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
 import {rediscoveryPlans} from '/src/rediscovery.mjs';
+import {savedArtistSearchDraft} from '/src/saved-artist-search.mjs';
 import {editPersonalPlaylist,personalPlaylists,playlistBulkPlan,personalPlaylistCsv} from '/src/personal-playlists.mjs';
 import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
@@ -1448,7 +1449,19 @@ window.addEventListener('resize', () => {
   if (document.body.classList.contains('mobile-filters-open') &&
       matchMedia('(min-width: 901px)').matches) setMobileFiltersOpen(false);
 });
-function goTo(nextView) {
+function focusMusicSearch(){
+  setMobileFiltersOpen(true);
+  sidebarFiltersCollapsed=false;
+  $('#sidebar-preferences')?.classList.remove('is-collapsed');
+  $('#sidebar-preferences [data-action="toggle-side-filters"]')?.setAttribute('aria-expanded','true');
+  const input=$('#music-search');
+  if(!input)return;
+  const body=$('#sidebar-filter-body');
+  if(body?.hidden)body.hidden=false;
+  input.scrollIntoView({behavior:motionSafeScroll(),block:'center'});
+  input.focus({preventScroll:true});
+}
+function goTo(nextView,{deferTopUp=false}={}) {
   setThemeMenuOpen(false);
   if (!['discover', 'collection', 'taste', 'challenges', 'quiz', 'duels'].includes(nextView)) return;
   if(nextView!=='collection')cancelCollectionRecovery();
@@ -1462,7 +1475,7 @@ function goTo(nextView) {
   // Moving focus to the named main landmark announces the destination once.
   main.focus({preventScroll:true});
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  if(nextView==='discover'&&previousView!=='discover'&&!challengeIds.length)maybeTopUp();
+  if(nextView==='discover'&&previousView!=='discover'&&!challengeIds.length&&!deferTopUp)maybeTopUp();
 }
 
 function render() {
@@ -2817,21 +2830,24 @@ document.addEventListener('click', async (event) => {
     case 'retry-preview': return retryFailedPreview();
     case 'skip-unavailable': return skipUnavailablePreview();
     case 'close-mobile-filters': return setMobileFiltersOpen(false,'toggle');
-    case 'focus-music-search': {
-      if(view!=='discover') goTo('discover');
-      setMobileFiltersOpen(true);
-      sidebarFiltersCollapsed=false;
-      $('#sidebar-preferences')?.classList.remove('is-collapsed');
-      $('#sidebar-preferences [data-action="toggle-side-filters"]')?.setAttribute('aria-expanded','true');
-      const input=$('#music-search');
-      if(!input) return;
-      const body=$('#sidebar-filter-body');
-      if(body?.hidden) body.hidden=false;
-      input.scrollIntoView({behavior:motionSafeScroll(),block:'center'});
-      input.focus({preventScroll:true});
+    case 'saved-artist-search': {
+      if(view!=='collection'||challengeIds.length||modal||!main.contains(action))return;
+      const draft=savedArtistSearchDraft(action.dataset.id,state.favorites,lookup);
+      if(!draft)return;
+      // Open the existing search form with a draft only. Submission is
+      // explicit; do not change the active query, seed, source or filters.
+      searchDraft=draft;
+      goTo('discover',{deferTopUp:true});
+      focusMusicSearch();
       return;
     }
+    case 'focus-music-search': {
+      if(view!=='discover') goTo('discover');
+      focusMusicSearch();return;
+    }
     case 'import-playlist': return openModal('playlist');
+
+
     case 'open-intro': return openModal('onboarding');
     case 'use-saved-artists': return startArtistDiscovery(chosenArtists);
     case 'use-saved-playlist': return startPlaylistDiscovery();
