@@ -1,11 +1,11 @@
 # Integrated candidate release acceptance
 
-Scope: [PR #131](https://github.com/MasynNay/aftertone/pull/131). This is a review checklist, not an authorization to deploy. The previous exact head `6fc179d` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401), including saved artist shortcut corrections. Accessibility/prewarm stabilization requires fresh exact-head CI.
+Scope: [PR #131](https://github.com/MasynNay/aftertone/pull/131). This is a review checklist, not an authorization to deploy. The previous exact head `6fc179d` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401), including saved artist shortcut corrections. Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
 
 | Gate | Evidence required | Current status |
 | --- | --- | --- |
-| Node and static build | Current exact-head green workflow | Pending on stabilization head |
-| Chromium and Firefox | Current exact-head synthetic provider/browser smoke | Pending on stabilization head |
+| Node and static build | Current exact-head green workflow | Prior stabilization passed; new outage regression pending |
+| Chromium and Firefox | Current exact-head synthetic provider/browser smoke | Prior stabilization passed; new outage regression pending |
 | Mobile and keyboard | Automated narrow-screen/keyboard tests plus physical iOS Safari and Android/desktop acceptance | Prior synthetic CI passed; physical devices pending |
 | Backup and recovery | Restore, quota rejection, cancel, Undo, malformed input; real cross-device round trip | Automated baseline exists; manual acceptance pending (#5) |
 | Provider outage | Throttle, timeout, unavailable preview, cancel and retry; authorized real-provider check | Automated baseline exists; live verification pending (#2) |
