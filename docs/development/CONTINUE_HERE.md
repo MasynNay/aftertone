@@ -1,3 +1,9 @@
+## December 9 — candidate stabilization checkpoint
+
+- Prior #131 head `6fc179dc6934e8af796543cf5084be677cbd752f` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401) (Node/build, Chromium, Firefox; deploy skipped). 
+- Continued `integration/taste-map-v013` with runtime `bc2d8d8`, browser `30ee205` and Node regression `ee46dde`: preserve exact visible recap/mission focus during automatic track change, keep Sound DNA explanation open on same-view redraw, suppress initial preview prewarm during editable artist shortcut navigation. Fresh [48357354514](https://github.com/MasynNay/aftertone/actions/runs/48357354514) started; check latest head CI before review. Local full checkout not performed.
+- All older PRs #121/#122/#126/#127–#130 remain open; #122 reports mergeable false, #131 reports mergeable true. #126 is separate rights documentation/outreach, not authorization. Main remains `7f09b5f`. Review matrix maps the consolidation and pending manual gates. Freeze candidate scope except fixes/tests; five ranked post-candidate proposals recorded. No release, physical device or live provider permission verification, or Keystoria changes.
+
 ## December 8 — saved artist shortcut regression follow-up
 
 - [48218546507](https://github.com/MasynNay/aftertone/actions/runs/48218546507) on `c0b1def` reported 595/606 Node tests passing. The shortcut introduced a Collection render dependency on optional challenge context in existing fixtures, and accessibility tests matched the old navigation signature literally. Added empty defaults to the view in `f336643`, preserved navigation focus and drawer assertions with the new optional settings in `617c6fd`/`e14f422`, and added a missing-context regression in `36de455`. Fresh exact-head CI required. Do not consider the corrected candidate verified until the entire suite and both browsers pass.
