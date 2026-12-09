@@ -33,7 +33,7 @@ Use **Keep** and **Pass** to guide discoveries, save favorites to your collectio
 
 ## Development preview
 
-The unpublished [integrated candidate (PR #131)](https://github.com/MasynNay/aftertone/pull/131) brings together Taste Evolution, Sound DNA, Discovery Trails, mobile performance and optional listening-session limits. Those features passed the combined [automated workflow](https://github.com/MasynNay/aftertone/actions/runs/48102991364). A new Rediscovery section for replaying saved previews is under fresh validation. These changes are not represented as available on the current public deployment. Automated fixtures do not establish live playback or third-party media rights.
+The unpublished [integrated candidate (PR #131)](https://github.com/MasynNay/aftertone/pull/131) brings together Taste Evolution, Sound DNA, Discovery Trails, mobile performance and optional listening-session limits. Those features passed the combined [automated workflow](https://github.com/MasynNay/aftertone/actions/runs/48102991364). Rediscovery for replaying saved previews passed [combined automated validation](https://github.com/MasynNay/aftertone/actions/runs/48107194159). Optional Discovery Missions based on retained local choices are under fresh validation. These changes are not represented as available on the current public deployment. Automated fixtures do not establish live playback or third-party media rights.
 
 ## Screenshots
 
