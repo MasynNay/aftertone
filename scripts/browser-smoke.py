@@ -1433,9 +1433,27 @@ def check_choice_keyboard_focus(browser, base):
         # Mission progress must follow the existing reversible choice state.
         page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
         page.locator('.discovery-missions [data-view="discover"]').click()
+        require('1/5' in page.locator('#active-mission-status').inner_text(),
+                'Selected goal did not follow the listener into discovery')
+        page.locator('.mission-context [data-action="open-missions"]').focus()
+        page.keyboard.press("Enter")
+        require(page.evaluate("document.activeElement?.id")=="missions-heading",
+                'Change goal did not focus the missions heading')
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('.mission-context [data-action="mission-dismiss"]').focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#active-mission-status').count()==0 and
+                page.evaluate("document.activeElement?.dataset?.action")=="open-missions" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Clear goal changed progress or failed to restore focus')
+        page.locator('.mission-context [data-action="open-missions"]').click()
+        page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
+        page.locator('.discovery-missions [data-view="discover"]').click()
         page.locator('#listening-card [data-action="undo"]').click()
         page.wait_for_function("""() => JSON.parse(
             localStorage.getItem('aftertone:session:v1')).history.length===0""",timeout=TIMEOUT)
+        require('0/5' in page.locator('#active-mission-status').inner_text(),
+                'Discovery mission context did not update after Undo')
         page.locator('#main-nav [data-view="taste"]').click()
         require('Five discoveries · 0/5' in page.locator('#mission-status').inner_text() and
                 page.locator('[data-mission-id="five-choices"] progress').get_attribute("value")=="0",
