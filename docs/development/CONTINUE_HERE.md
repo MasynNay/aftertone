@@ -1,3 +1,9 @@
+## December 8 — artist discovery shortcut checkpoint
+
+- Prior #131 head `46336b4c96635685b3f027dd735920bc4698ce6c` passed [48216595676](https://github.com/MasynNay/aftertone/actions/runs/48216595676), including Node/build and Chromium/Firefox. Deployment skipped.
+- Continued `integration/taste-map-v013`: model/test/controller/view/style/browser commits `beb3729`–`c0b1def`. Collection artist shortcut validates saved identity and known metadata, opens editable search draft, suppresses navigation top-up, reuses normal form and focus handling. No new preference seed or autoplay; collection filters/sort preserved. Two Node tests and browser scenario; fresh CI required. Local full checkout/test not performed.
+- Release acceptance matrix updated with verified recap baseline and current candidate gates. Future proposals: artist workspace, period comparison, session aggregate export, collection health, pathways. Stop expanding the candidate until fresh validation and review. #126 rights outreach, live provider and physical devices unresolved. No release/main/Keystoria changes.
+
 ## December 8 — session recap validation follow-up
 
 - [48216388356](https://github.com/MasynNay/aftertone/actions/runs/48216388356) on `c47b20d` failed two existing structural Node assertions: the ordinary skip branch now uses braces and records the optional recap event, and verified storage now reconciles recap choices before returning. Corrected assertions in `3cd42ce` and `c688887` to explicitly enforce shared-challenge isolation and successful storage before recap changes. Added memoized DOM/state identity check in `a75f4d5` to avoid repeatedly recalculating counters on unchanged playback timeupdates. Fresh CI required; no browser evidence from failed run.
