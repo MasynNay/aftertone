@@ -3422,3 +3422,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .mission-context-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;}
 .mission-context button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
 @media(max-width:480px){.mission-context-actions{width:100%;}.mission-context-actions button{flex:1 1 110px;}}
+
+/* Opt-in recap is separate from playback controls and stays below the card. */
+.session-recap{margin-top:12px;min-width:0;display:grid;gap:10px;}
+.session-recap h2{font-size:clamp(18px,2vw,24px);margin:0;}
+.session-recap-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:10px;}
+.session-recap-metrics[hidden],#session-recap-reset[hidden]{display:none;}
+.session-recap-metrics>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+.session-recap-metrics strong{font-size:20px;color:var(--accent);}
+.session-recap-metrics span{font-size:12px;color:var(--muted);}
