@@ -2927,6 +2927,20 @@ document.addEventListener('click', async (event) => {
       $('#achievement-heading')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
       return;
     }
+    case 'open-missions': {
+      if(view!=='discover'||challengeIds.length||!main.contains(action))return;
+      goTo('taste');
+      $('#missions-heading')?.focus({preventScroll:true});
+      $('#missions-heading')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      return;
+    }
+    case 'mission-dismiss': {
+      if(view!=='discover'||challengeIds.length||!main.contains(action)||!activeMission)return;
+      activeMission='';
+      render();
+      main.querySelector('[data-action="open-missions"]')?.focus({preventScroll:true});
+      return;
+    }
     case 'mission-period':
     case 'mission-select': {
       if(view!=='taste'||!main.contains(action))return;
