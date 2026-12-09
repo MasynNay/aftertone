@@ -13,6 +13,7 @@ import {PREVIEW_LIMITS,budgetLabel,previewBudget} from '../src/discovery/preview
 import {discoveryProfile} from '../src/discovery-profile.mjs';
 import {soundDNA} from '../src/sound-dna.mjs';
 import {achievementCabinet,filterAchievements} from '../src/achievements.mjs';
+import {discoveryMissions} from '../src/discovery-missions.mjs';
 import { getPassportProgress } from '../src/discovery/passport.mjs';
 import { firstListenAction } from '../src/discovery/first-listen.mjs';
 import { PATH_DESCRIPTIONS } from '../src/discovery/mode-engine.mjs';
@@ -25,12 +26,12 @@ import { html, plural, clamp, urlSafe, h32, shade, tag } from './view-utils.js';
  */
 export const TASTE_SECTIONS=Object.freeze([
   ['sound-dna-heading','Sound DNA'],['discovery-profile-heading','Recommendations'],
-  ['achievement-heading','Achievements'],['recap-heading','Listening Recap'],
+  ['achievement-heading','Achievements'],['missions-heading','Discovery Missions'],['recap-heading','Listening Recap'],
   ['taste-evolution-heading','Taste Evolution'],['discovery-trails-heading','Discovery Trails'],
   ['journal-heading','Listening Journal']
 ].map(row=>Object.freeze(row)));
 
-export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all' }) {
+export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='' }) {
   // One index per render avoids searching the full catalog for every saved
   // song. Keep the FIRST matching entry, matching the previous .find behavior.
   let byId=null;
@@ -498,6 +499,19 @@ function renderDiscoveryProfile(){
   <div class="profile-paths"><h3>Choose your next direction.</h3><p class="journal-copy">Path counts exclude manual searches and shared challenges. Switching paths changes discovery, not your history.</p><div class="profile-path-grid">${profile.paths.map(p=>`<article><strong>${html(p.name)}</strong><p>${html(p.detail)}</p><small>${p.total} decisions · ${p.keeps} kept · ${p.passes} passed</small><button type="button" class="secondary-button" data-action="profile-path" data-mode="${p.id}" ${challengeIds.length?'disabled':''}>${p.active?'Continue this path':'Explore this path'} ↗</button></article>`).join('')}</div><p class="journal-copy">${profile.searches} manual search · ${profile.challenges} shared challenge · ${profile.legacy} unspecified-path decisions. ${challengeIds.length?'Finish or exit your shared challenge before switching discovery paths.':''}</p></div>
   </section>`;
 }
+function renderMissions(){
+  const model=discoveryMissions(state.history,catalog,{period:missionPeriod});
+  const selected=model.cards.find(card=>card.id===activeMission);
+  return `<section class="panel discovery-missions" aria-labelledby="missions-heading">
+    <div class="panel-heading"><div><span class="eyebrow">EXPLORE AT YOUR OWN PACE</span><h2 id="missions-heading" tabindex="-1">Discovery Missions.</h2></div><span class="panel-accent" aria-hidden="true">◎</span></div>
+    <p class="journal-copy">Choose an optional goal for this tab. Progress uses retained ordinary discovery Keep/Pass choices in the selected UTC calendar window, including choices made before selecting a goal. No rewards, streaks or penalties; Undo or restoring history can reduce progress.</p>
+    <div class="mission-controls" role="group" aria-label="Mission period">${[['today','Today (UTC)'],['7','Last 7 days (UTC)']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="mission-period" data-value="${id}" aria-pressed="${model.period===id}">${label}</button>`).join('')}</div>
+    <p class="journal-copy">${html(model.from)} – ${html(model.to)} UTC · Today is incomplete. ${model.decisions} eligible choices; ${model.excludedContext} dated non-discovery or unspecified-context choices excluded; ${model.undated} undated or future choices excluded from all windows. Artist details: ${model.decisions-model.unknownArtist}/${model.decisions}; genre details: ${model.decisions-model.unknownGenre}/${model.decisions}.</p>
+    <p id="mission-status" role="status" aria-live="polite">${selected?`Selected goal: ${html(selected.title)} · ${selected.progress}/${selected.goal}${selected.complete?' · Reached':''}.`:'No mission selected. Explore freely or choose a goal below.'}</p>
+    <div class="mission-controls"><button type="button" class="secondary-button" data-action="mission-select" data-value="none" aria-pressed="${!selected}">No goal</button><button type="button" class="accent-button" data-view="discover">Return to Discovery ↗</button></div>
+    <div class="mission-grid">${model.cards.map(card=>`<article class="mission-card" data-mission-id="${card.id}"><h3>${html(card.title)}</h3><p>${html(card.detail)}</p><progress aria-label="${html(card.title)} progress" max="${card.goal}" value="${card.progress}"></progress><span>${card.progress}/${card.goal} · ${card.complete?'Reached':'In progress'}</span><button type="button" class="secondary-button" data-action="mission-select" data-value="${card.id}" aria-pressed="${selected?.id===card.id}">${selected?.id===card.id?'Selected':'Choose goal'}: ${html(card.title)}</button></article>`).join('')}</div>
+    </section>`;
+}
 function renderAchievements(){
   const cabinet=achievementCabinet({state,catalog,quizStats,tournaments});
   const cards=filterAchievements(cabinet,achievementFilter);
@@ -529,6 +543,8 @@ function renderTaste() {
   ${renderDiscoveryProfile()}
   ${tasteReturn()}
   ${renderAchievements()}
+  ${tasteReturn()}
+  ${renderMissions()}
   ${tasteReturn()}
   ${renderListeningRecap()}
   ${tasteReturn()}
