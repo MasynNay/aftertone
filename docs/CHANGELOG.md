@@ -1,3 +1,7 @@
+## Integrated candidate — optional session recap (December 8, 2026)
+
+- Added opt-in in-memory Discovery counters for completed automatic previews, explicit Next, unavailable skips and retained deliberate choices. Undo reconciles counted choices; reset/clear does not affect music, budget or storage. Shared challenges excluded, single-preview duration not inferred. New Node/browser coverage added; previous mission context CI passed, new combined validation pending.
+
 ## Integrated candidate — mission context (December 8, 2026)
 
 - Selected Discovery Missions now appear in the listening room, using actual reversible progress, explicit search/path exclusions and accessible change/clear controls. Shared challenges omit the context; blind mode retains aggregate-only information. New model/view and browser regressions added. Previous Missions CI passed; fresh combined validation pending. No release.
