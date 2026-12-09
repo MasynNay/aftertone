@@ -228,3 +228,21 @@ test('swipe gestures record decisions only for a primary pointer on the original
   assert.match(css,/touch-action: pan-y/,
     'Vertical touch scrolling must remain native');
 });
+
+test('song-independent auxiliary controls restore only visible same-view targets after redraw',()=>{
+  const render=main.slice(main.indexOf('function render()'),main.indexOf('function renderModal()'));
+  assert.match(render,/view==='discover'&&main.contains\(focusedOldControl\)/);
+  for(const selector of ['#session-recap-toggle','#session-recap-reset','.mission-context [data-action="open-missions"]','.mission-context [data-action="mission-dismiss"]'])
+    assert.ok(render.includes(selector),selector);
+  assert.match(render,/if\(discoveryAuxSelector&&view==='discover'&&!modal&&!challengeIds.length&&/);
+  assert.match(render,/main.querySelector\(discoveryAuxSelector\)/);
+  assert.match(render,/replacement.open=dnaMethodOpen/);
+  assert.match(render,/dnaMethod&&view==='taste'/);
+});
+test('artist draft navigation suppresses both top-up and preview prewarm during the initial render',()=>{
+  const go=main.slice(main.indexOf('function goTo(nextView,'),main.indexOf('function render()'));
+  assert.match(go,/deferDiscoveryPrewarm=deferTopUp;\s*try \{render\(\);\} finally \{deferDiscoveryPrewarm=false;\}/);
+  assert.match(go,/!deferTopUp\)maybeTopUp\(\)/);
+  assert.match(main,/current && !deferDiscoveryPrewarm\) prewarm\(current\)/);
+  assert.match(main,/goTo\('discover',\{deferTopUp:true\}\)/);
+});
