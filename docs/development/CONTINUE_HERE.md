@@ -1,3 +1,9 @@
+## December 8 — session recap checkpoint
+
+- Prior #131 head `f8737e777e2a42a160553ab0e043d11c6e6aa392` passed [48214763587](https://github.com/MasynNay/aftertone/actions/runs/48214763587) (Node/build, Chromium and Firefox; deployment skipped).
+- Continued `integration/taste-map-v013`: recap model/test/controller/view/style/browser commits `8de8d9c`–`c47b20d`. Explicit Start/Reset, in-memory counters, independent automatic preview budget, committed Keep/Pass reconciliation, no shared challenge counting or audio duration inference. Three Node tests and actual browser scenario for five completed automatic clips, neutral Next, Pass, Undo, reset and opt-out. Fresh CI required. Local full checkout/testing not performed.
+- Release acceptance matrix documents outstanding gates. Future proposals: aggregate session review, exploration pathways, artist jump, period comparison and offline-safe progress center. #126 rights outreach remains separate; live-provider permission and real-device checks unresolved. No release, main or Keystoria changes.
+
 ## December 8 — mission context checkpoint
 
 - Prior #131 head `2c67248e11bae19b0fe5b124a709bdc8bb75211f` passed [48209852189](https://github.com/MasynNay/aftertone/actions/runs/48209852189) (Node/build, Chromium and Firefox; deploy skipped), verifying Discovery Missions and existing consolidated features.
