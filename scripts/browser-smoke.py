@@ -1821,6 +1821,27 @@ def check_collection_search_recovery(browser, base):
         require(page.evaluate("""() => JSON.parse(
             localStorage.getItem('aftertone:session:v1')).favorites.length""")==1,
             "Collection search changed the user's saved favorites")
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        artist=page.locator('.track-tile .tile-body > p').first.inner_text()
+        link=page.locator('.track-tile [data-action="saved-artist-search"]').first
+        link.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#music-search').input_value()==artist and
+                page.evaluate("document.activeElement?.id")=="music-search",
+                "Saved artist shortcut did not prepare an editable focused search")
+        require(page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Saved artist shortcut started audio or changed saved state")
+        page.locator('#music-search').fill("Fixture")
+        page.locator('#music-search').press("Enter")
+        page.wait_for_function("""() => document.querySelector('#music-search')?.value==='Fixture'""",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="collection"]').click()
+        require(page.locator('#collection-search').input_value()=="Fixture" and
+                page.locator('#sort-select').input_value()=="artist" and
+                page.locator('.collection-grid .track-tile').count()==1,
+                "Artist search shortcut lost collection browsing state")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Artist search navigation changed saved progress")
         require(not errors,"Collection filter browser exception: "+"; ".join(errors))
         print(f"PASS {label}: empty search recovery, counts, sort focus, no lost favorites")
     except Exception:
