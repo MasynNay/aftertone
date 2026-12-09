@@ -1,3 +1,7 @@
+## Integrated candidate — Discovery Missions (December 8, 2026)
+
+- Added four optional, tab-only goals derived from distinct retained ordinary-discovery choices in current UTC day or seven-day windows. Progress reflects Undo, excludes unsupported contexts and dates, reports metadata coverage and does not alter music preferences or storage. Added keyboard, period, opt-out and Undo regression coverage. Previous Rediscovery CI passed; new combined validation pending.
+
 ## Integrated candidate — Rediscovery (December 8, 2026)
 
 - Added three opt-in saved-preview queues: First Keeps, Artist Variety and Unfamiliar Keeps. Each contains at most ten candidates, with explicit evidence rules, honest empty states, keyboard-accessible controls, repeat initially off and focus restored on stop. Existing saved playback and history unchanged. Prior integrated CI passed; new Node/browser validation pending. No release.
