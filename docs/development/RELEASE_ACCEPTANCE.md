@@ -1,11 +1,11 @@
 # Integrated candidate release acceptance
 
-Scope: [PR #131](https://github.com/MasynNay/aftertone/pull/131). This is a review checklist, not an authorization to deploy. The previous exact head `46336b4` passed [48216595676](https://github.com/MasynNay/aftertone/actions/runs/48216595676), including the corrected recap. New artist shortcut changes require fresh exact-head CI.
+Scope: [PR #131](https://github.com/MasynNay/aftertone/pull/131). This is a review checklist, not an authorization to deploy. The previous exact head `6fc179d` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401), including saved artist shortcut corrections. Accessibility/prewarm stabilization requires fresh exact-head CI.
 
 | Gate | Evidence required | Current status |
 | --- | --- | --- |
-| Node and static build | Current exact-head green workflow | Pending on artist shortcut head |
-| Chromium and Firefox | Current exact-head synthetic provider/browser smoke | Pending on artist shortcut head |
+| Node and static build | Current exact-head green workflow | Pending on stabilization head |
+| Chromium and Firefox | Current exact-head synthetic provider/browser smoke | Pending on stabilization head |
 | Mobile and keyboard | Automated narrow-screen/keyboard tests plus physical iOS Safari and Android/desktop acceptance | Prior synthetic CI passed; physical devices pending |
 | Backup and recovery | Restore, quota rejection, cancel, Undo, malformed input; real cross-device round trip | Automated baseline exists; manual acceptance pending (#5) |
 | Provider outage | Throttle, timeout, unavailable preview, cancel and retry; authorized real-provider check | Automated baseline exists; live verification pending (#2) |
@@ -18,3 +18,17 @@ Physical acceptance: use a clean browser profile and existing profile with backu
 No public release is implied by a green synthetic workflow.
 
 Additional acceptance: from Collection, prepare a saved artist search, edit or cancel it, then submit deliberately. Verify no playback or saved-state change on draft creation, keyboard focus, collection filter/sort preservation, and challenge isolation.
+
+## Consolidation review (December 9)
+
+| Original PR | Candidate treatment | Review action |
+| --- | --- | --- |
+| #121 | Indexed catalog/cache and mobile sizing ported | Compare to consolidated #131; no duplicate merge |
+| #122 | Preview budget and swipe guard ported | Original reports merge conflict; review consolidated implementation |
+| #127 | Static API fixes included in candidate base | No duplicate merge |
+| #128 | Taste Evolution integrated | Verify same-view and comparison regressions |
+| #129 | Discovery Trails integrated | Verify drilldown and date filtering |
+| #130 | Sound DNA integrated | Verify disclosure and accessibility regression |
+| #126 | Rights documentation/outreach remains separate | Review actual permissions; never infer authorization |
+
+All seven original PRs remain open; #131 is a draft and currently reports mergeable. Do not treat this as approval. During physical acceptance, focus recap Reset and mission Change while a preview advances, verify keyboard activation cannot rate a song accidentally, and ensure Sound DNA disclosure stays open during a same-view redraw. Verify editable artist shortcut does not trigger initial top-up or preview prewarm. Record actual observations with exact commit and browser version.
