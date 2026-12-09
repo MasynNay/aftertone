@@ -1,3 +1,9 @@
+## December 8 — mission context checkpoint
+
+- Prior #131 head `2c67248e11bae19b0fe5b124a709bdc8bb75211f` passed [48209852189](https://github.com/MasynNay/aftertone/actions/runs/48209852189) (Node/build, Chromium and Firefox; deploy skipped), verifying Discovery Missions and existing consolidated features.
+- Continued `integration/taste-map-v013`: commits `4866188`–`c044b3f` connect optional goal selection to ordinary Discovery, outside the swipe surface, with explicit context eligibility, blind-safe aggregate counts, hidden shared-challenge panel and accessible Change/Clear controls. Added one Node view regression and browser assertions for focus, opt-out, unchanged storage and live Undo progress. Fresh combined CI required; local full checkout/tests not performed.
+- Future proposals: session recap, voluntary exploration pathways, quick period comparisons, saved artist/genre discovery links and explicit release acceptance matrix. #126 rights outreach remains separate; real-device and live-provider permission checks unresolved. No release, main or Keystoria changes.
+
 ## December 8 — Discovery Missions checkpoint
 
 - Prior #131 head `a43b21f6e11427265ed8eccee0863bbe9c9475b2` passed [48107194159](https://github.com/MasynNay/aftertone/actions/runs/48107194159) (Node/build, Chromium and Firefox; deploy skipped). Rediscovery and its scoped pagination correction are verified together.
