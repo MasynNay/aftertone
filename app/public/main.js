@@ -33,6 +33,7 @@ import { pickThemedEntries, tournamentAvailability, tournamentTheme, isMysteryTo
 import { normalizeVolume, updateVolumeSetting, toggleMuteSetting } from '/src/volume.mjs';
 import { csvRows } from '/src/csv.mjs';
 import {PREVIEW_LIMITS,previewBudget,completeBudgetPreview,budgetLabel} from '/src/discovery/preview-budget.mjs';
+import {createSessionRecap,noteRecapEvent,reconcileRecapChoices,sessionRecapCounts} from '/src/discovery/session-recap.mjs';
 import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs';
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {MISSION_IDS,MISSION_PERIODS} from '/src/discovery-missions.mjs';
@@ -185,6 +186,7 @@ let savedPlayback=null;
 let savedPlaybackRepeat=false;
 let continuousListening = false; // Starts only on a user-initiated Play in Discover.
 let listeningBudget=previewBudget(); // Counts completed autoplay clips, never votes.
+let sessionRecap=null; // Explicit opt-in; memory only, no playback or storage changes.
 let autoAdvanceEnabled=true; // Optional single-preview mode; session-only, default unchanged.
 const unvotedPreviews = new Set(); // Auto-advanced previews aren't falsely recorded as dislikes.
 let advancingPreview = false;
@@ -360,6 +362,7 @@ function commitSessionChange(next) {
     savedPlayback=null;stopAudio();updatePlaybackView();
   }
   state=next;
+  sessionRecap=reconcileRecapChoices(sessionRecap,state.history);
   return true;
 }
 const currentTheme = () => THEMES.find((t) => t.id === state.theme) || THEMES[0];
@@ -834,7 +837,10 @@ function skipUnavailablePreview() {
     // This preview truly failed; count it only as unavailable in this attempt.
     // Do not touch history, collection, taste signals, or the original share URL.
     challengeSkippedIds.add(current.id);
-  } else unvotedPreviews.add(current.id);
+  } else {
+    unvotedPreviews.add(current.id);
+    sessionRecap=noteRecapEvent(sessionRecap,'unavailable');
+  }
   continuousListening=false;
   stopAudio();
   chooseNext();
@@ -877,6 +883,7 @@ function revisitablePreview() {
 }
 function nextUnratedPreview(returnFocus=false) {
   if(view!=='discover'||modal||challengeIds.length||!current||animatingChoice)return;
+  sessionRecap=noteRecapEvent(sessionRecap,'next');
   rememberCurrentUnrated();
   unvotedPreviews.add(current.id);
   stopContinuous();
@@ -899,6 +906,7 @@ function revisitUnratedPreview(returnFocus=false) {
 function completePreview() {
   if(animatingChoice||advancingPreview||!continuousListening||!current||view!=='discover'||modal||challengeIds.length)return;
   listeningBudget=completeBudgetPreview(listeningBudget);
+  sessionRecap=noteRecapEvent(sessionRecap,'automatic');
   if(listeningBudget.reached){
     // Keep the final recording on screen so the listener can still rate it.
     // Cancel the media generation before another ended/timeupdate can advance.
@@ -1050,8 +1058,18 @@ async function togglePlayback(track, automatic = false) {
   }
 }
 
+function updateSessionRecapView(){
+  const panel=$('#session-recap');if(!panel)return;
+  const counts=sessionRecapCounts(sessionRecap);
+  const metrics=$('#session-recap-metrics'),reset=$('#session-recap-reset');
+  if(metrics)metrics.hidden=!sessionRecap;
+  if(reset)reset.hidden=!sessionRecap;
+  setTextIfChanged($('#session-recap-toggle'),sessionRecap?'Clear and stop recap':'Start recap');
+  for(const [key,value] of Object.entries(counts))setTextIfChanged($('#session-recap-'+key),String(value));
+}
 function updatePlaybackView() {
   updateSavedPlayback();
+  updateSessionRecapView();
   const mode=$('#preview-mode');
   if(mode) {
     const pressed=String(autoAdvanceEnabled);
@@ -1516,7 +1534,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -1967,6 +1985,7 @@ function openModal(kind, extra = {}) {
 }
 
 function recordDecision(id, action, extra = {}) {
+  const prior=state;
   const meta=lookup(id);
   let next=recordChoice(state,{id,action,genre:meta?.genre,artist:meta?.artist,title:meta?.title,
     context:challengeIds.length?'challenge':searchQuery?'search':'discovery',route:state.discoveryMix,...extra});
@@ -1980,6 +1999,7 @@ function recordDecision(id, action, extra = {}) {
     render(); // Restore the card after its swipe feedback was applied.
     return false;
   }
+  if(!challengeIds.length&&next!==prior)sessionRecap=noteRecapEvent(sessionRecap,'choice',state.history.at(-1));
   if(challengeIds.length)challengeResponses.push({id,action});
   if(action==='like' && meta)void expandRelatedFromLike(meta,seedVersion);
   stopAudio();
@@ -2781,6 +2801,13 @@ document.addEventListener('click', async (event) => {
     }
     case 'play-current': return togglePlayback(current);
     case 'toggle-preview-mode': return togglePreviewMode();
+    case 'session-recap-toggle':
+    case 'session-recap-reset': {
+      if(view!=='discover'||challengeIds.length||modal||!main.contains(action))return;
+      if(action.dataset.action==='session-recap-toggle')sessionRecap=sessionRecap?null:createSessionRecap();
+      else if(sessionRecap)sessionRecap=createSessionRecap();
+      updateSessionRecapView();return;
+    }
     case 'next-unrated': return nextUnratedPreview(document.activeElement===action);
     case 'previous-unrated': return revisitUnratedPreview(document.activeElement===action);
     case 'retry-preview': return retryFailedPreview();
