@@ -1,3 +1,7 @@
+## Integrated candidate — saved artist discovery shortcut (December 8, 2026)
+
+- Added accessible Explore artist buttons to eligible Collection cards. They prepare a search draft in Discovery without submitting, starting playback or changing saved progress. Preserve collection filters and sort when returning. Invalid metadata and shared challenges excluded. Two Node regressions and a browser flow added; previous recap CI passed, new combined validation pending.
+
 ## Integrated candidate — optional session recap (December 8, 2026)
 
 - Added opt-in in-memory Discovery counters for completed automatic previews, explicit Next, unavailable skips and retained deliberate choices. Undo reconciles counted choices; reset/clear does not affect music, budget or storage. Shared challenges excluded, single-preview duration not inferred. New Node/browser coverage added; previous mission context CI passed, new combined validation pending.
