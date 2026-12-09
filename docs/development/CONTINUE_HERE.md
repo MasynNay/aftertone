@@ -1,3 +1,7 @@
+## December 9 — catalog recovery regression
+
+Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
+
 ## December 9 — candidate stabilization checkpoint
 
 - Prior #131 head `6fc179dc6934e8af796543cf5084be677cbd752f` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401) (Node/build, Chromium, Firefox; deploy skipped). 
