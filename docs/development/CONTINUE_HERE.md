@@ -1,3 +1,7 @@
+## December 8 — saved artist shortcut regression follow-up
+
+- [48218546507](https://github.com/MasynNay/aftertone/actions/runs/48218546507) on `c0b1def` reported 595/606 Node tests passing. The shortcut introduced a Collection render dependency on optional challenge context in existing fixtures, and accessibility tests matched the old navigation signature literally. Added empty defaults to the view in `f336643`, preserved navigation focus and drawer assertions with the new optional settings in `617c6fd`/`e14f422`, and added a missing-context regression in `36de455`. Fresh exact-head CI required. Do not consider the corrected candidate verified until the entire suite and both browsers pass.
+
 ## December 8 — artist discovery shortcut checkpoint
 
 - Prior #131 head `46336b4c96635685b3f027dd735920bc4698ce6c` passed [48216595676](https://github.com/MasynNay/aftertone/actions/runs/48216595676), including Node/build and Chromium/Firefox. Deployment skipped.
