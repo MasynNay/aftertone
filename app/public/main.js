@@ -35,6 +35,7 @@ import { csvRows } from '/src/csv.mjs';
 import {PREVIEW_LIMITS,previewBudget,completeBudgetPreview,budgetLabel} from '/src/discovery/preview-budget.mjs';
 import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs';
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
+import {MISSION_IDS,MISSION_PERIODS} from '/src/discovery-missions.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
 import {rediscoveryPlans} from '/src/rediscovery.mjs';
@@ -296,6 +297,7 @@ let collectionRecoveryFlight=null,collectionRecoveryMessage='';
 const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
+let missionPeriod='7',activeMission=''; // Optional tab-only goals, never persisted.
 let recapPeriod='all'; // Read-only recap date range.
 let journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all'; // Read-only Taste Map browsing.
 // Undo for the most recent removal remains visible while this tab is open.
@@ -1514,7 +1516,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -2923,6 +2925,17 @@ document.addEventListener('click', async (event) => {
       achievementFilter='all';goTo('taste');
       $('#achievement-heading')?.focus({preventScroll:true});
       $('#achievement-heading')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      return;
+    }
+    case 'mission-period':
+    case 'mission-select': {
+      if(view!=='taste'||!main.contains(action))return;
+      const kind=action.dataset.action,value=action.dataset.value;
+      if(kind==='mission-period'&&MISSION_PERIODS.includes(value))missionPeriod=value;
+      else if(kind==='mission-select'&&(value==='none'||MISSION_IDS.includes(value)))activeMission=value==='none'||activeMission===value?'':value;
+      else return;
+      render();
+      main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
       return;
     }
     case 'achievement-filter': {
