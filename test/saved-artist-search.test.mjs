@@ -22,3 +22,9 @@ test('collection artist shortcut escapes label, excludes placeholders and hides 
  assert.doesNotMatch(createViews({...args,challengeIds:['deezer:1']}).renderCollection(),/data-action="saved-artist-search"/);
  assert.equal(JSON.stringify(state),before);
 });
+
+test('collection view remains compatible when optional challenge data is omitted',()=>{
+ const track={id:'deezer:1',title:'Song',artist:'Artist',source:'deezer'};
+ const state={...createInitialState(),favorites:[track.id]};
+ assert.match(createViews({state,catalog:[track],current:null,allGenres:['all']}).renderCollection(),/data-action="saved-artist-search"/);
+});
