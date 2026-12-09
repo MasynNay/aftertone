@@ -1,3 +1,9 @@
+## Collection artist discovery — December 8, 2026
+
+- Prior integrated head `46336b4` passed [48216595676](https://github.com/MasynNay/aftertone/actions/runs/48216595676) (Node/build, Chromium and Firefox, recap regressions; deployment skipped).
+- Continued [PR #131](https://github.com/MasynNay/aftertone/pull/131): saved-song cards offer an Explore artist shortcut for identified artist metadata that fits the existing search limit. Opens an editable search draft with keyboard focus, defers navigation's automatic top-up, leaves existing query/preferences/collection filters intact, does not start audio or submit a new search. Explicit search submission uses the original provider path. Unknown, malformed, overlong and no-longer-saved records cannot initiate the shortcut; shared challenges exclude it. Two Node regressions and browser flow added; fresh combined CI required.
+- Next proposals: **Artist discovery workspace** (group saved artists with local counts and explicit search drafts); **Compare two taste periods** (validated UTC ranges and missing-data disclosure); **Session review export** (aggregate opt-in text preview only); **Collection health check** (local metadata/backup diagnostics without uploading history); **Exploration pathways** (user-selected goals, no automatic reranking). Proposals only. Freeze the candidate after current validation for separate release review, physical mobile/backup testing and provider permission assessment. Keep #2/#3/#126 unresolved until evidence exists.
+
 ## Optional listening session recap — December 8, 2026
 
 - Prior integrated head `f8737e7` passed [48214763587](https://github.com/MasynNay/aftertone/actions/runs/48214763587) including Node/build, Chromium and Firefox; deployment skipped.
