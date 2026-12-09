@@ -1430,6 +1430,17 @@ def check_choice_keyboard_focus(browser, base):
             const s=JSON.parse(localStorage.getItem('aftertone:session:v1'));
             return s.history.length===1 && s.favorites.length===1 && !!s.history[0].title;
         }"""),"Journal browsing changed decisions or failed to retain title metadata")
+        # Mission progress must follow the existing reversible choice state.
+        page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('#listening-card [data-action="undo"]').click()
+        page.wait_for_function("""() => JSON.parse(
+            localStorage.getItem('aftertone:session:v1')).history.length===0""",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        require('Five discoveries · 0/5' in page.locator('#mission-status').inner_text() and
+                page.locator('[data-mission-id="five-choices"] progress').get_attribute("value")=="0",
+                'Undo did not reverse mission progress or preserve tab-only goal')
+        page.locator('[data-action="mission-select"][data-value="none"]').click()
         require(not errors, "Browser exception during keyboard decision flow: "+"; ".join(errors))
         print(f"PASS {label}: Pass/Undo/Keep preserve keyboard context without reload")
     except Exception:
