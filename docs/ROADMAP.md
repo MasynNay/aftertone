@@ -1,3 +1,20 @@
+## Candidate stabilization — December 9, 2026
+
+- Exact integrated head `6fc179d` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401) including Node/build, Chromium and Firefox; deployment skipped. Saved artist search compatibility corrections verified.
+- Continued [PR #131](https://github.com/MasynNay/aftertone/pull/131): maintain keyboard focus on exact visible recap/mission controls when automatic playback or catalog redraw replaces the card; preserve Sound DNA explanation disclosure within the same Taste Map view. Never restore focus into shared challenge, modal, mobile drawer or hidden control. Suppress initial preview prewarm when entering Discovery via an editable saved-artist draft, independently of normal navigation. Two Node source regressions and additional actual auto-advance/mission-period browser assertions added. Fresh exact-head CI required.
+- Candidate scope freeze: prioritize regression corrections and release acceptance on #131. Keep older overlapping #121/#122/#127–#130 open as review references until consolidated change is accepted; #122 currently reports a merge conflict, so do not merge individually. #126 is a separate permissions documentation/outreach PR, not approval.
+- Post-candidate proposals, ranked by benefit and implementation dependencies:
+
+| Milestone | Acceptance slice |
+| --- | --- |
+| Collection Health Center | Local counts for saved IDs, recoverable metadata and missing records; explicit recovery via existing controls; no automatic provider calls, deletion, or secret-bearing exports. |
+| Taste Comparison Studio | Two validated nonoverlapping UTC periods, coverage and sample warnings, bounded output, accessible table, no additional stored listening history. |
+| Session report export | Explicit preview and opt-in copy of aggregate counters; no recording IDs, names, timestamps or claimed listening duration. |
+| Exploration pathways | User-chosen sequence of existing missions, reversible evidence, no forced source/genre switches or streak penalties. |
+| Artist workspace | Group normalized known saved artists, show counts and bounded search/filter, use existing editable search draft; no automatic provider traffic. |
+
+These are post-candidate proposals, not promises or completed features. Complete physical-device, backup transfer, provider and media rights gates before public expansion. See [release acceptance](development/RELEASE_ACCEPTANCE.md).
+
 ## Collection artist discovery — December 8, 2026
 
 - Prior integrated head `46336b4` passed [48216595676](https://github.com/MasynNay/aftertone/actions/runs/48216595676) (Node/build, Chromium and Firefox, recap regressions; deployment skipped).
