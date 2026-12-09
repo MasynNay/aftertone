@@ -1,3 +1,9 @@
+## Optional listening session recap — December 8, 2026
+
+- Prior integrated head `f8737e7` passed [48214763587](https://github.com/MasynNay/aftertone/actions/runs/48214763587) including Node/build, Chromium and Firefox; deployment skipped.
+- Continued [PR #131](https://github.com/MasynNay/aftertone/pull/131) with opt-in tab-only Discovery recap: automatic preview completions, explicit Next, unavailable skips, retained Keeps and Passes since Start/Reset. No single-preview/video listening-time estimates, unique-song claims, shared challenge counters, additional provider calls or persisted telemetry. Search choices count here (unlike ordinary Discovery Missions); Undo and history replacement remove nonretained votes. Clear stops and discards counters without stopping audio. Existing preview budget remains independent. Three new Node regressions and expanded browser assertions require fresh CI.
+- Next product proposals: **Discovery session review** (explicitly opt-in aggregate report; no track IDs or claimed duration), **guided exploration pathways** (voluntary steps and reversible evidence), **collection artist jump** (user-triggered existing search, no auto-play), **taste comparison studio** (two validated periods and metadata coverage), **offline-safe progress center** (local backup and quota recovery; no provider simulation). These are proposed, not shipped. Prioritize review and release stabilization before adding more overlapping changes. [Release acceptance matrix](development/RELEASE_ACCEPTANCE.md) lists automated versus manual gates, including outstanding provider/rights issues #2/#3. No development deployment.
+
 ## Discovery mission context — December 8, 2026
 
 - Prior integrated head `2c67248` passed [48209852189](https://github.com/MasynNay/aftertone/actions/runs/48209852189), including Node/build, Chromium and Firefox, mission selection and Undo. Deployment skipped.
