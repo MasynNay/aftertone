@@ -3413,3 +3413,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .mission-card h3,.mission-card p{margin:0;}
 .mission-card progress{width:100%;height:10px;accent-color:var(--accent);}
 @media(max-width:600px){.mission-grid{grid-template-columns:1fr;}}
+
+/* Compact optional goal, outside the swipe surface and shared challenges. */
+.mission-context{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:12px;min-width:0;}
+.mission-context-detail{flex:1 1 200px;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere;}
+.mission-context-detail progress{width:100%;max-width:320px;height:8px;accent-color:var(--accent);}
+.mission-context-detail small,.mission-context-detail span{color:var(--muted);font-size:12px;}
+.mission-context-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;}
+.mission-context button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:480px){.mission-context-actions{width:100%;}.mission-context-actions button{flex:1 1 110px;}}
