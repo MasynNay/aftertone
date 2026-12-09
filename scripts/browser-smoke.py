@@ -6286,6 +6286,12 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
               return {history:s.history||[],favorites:s.favorites||[]};
             }""")
         before=choices()
+        require(page.locator('#session-recap-metrics').is_hidden(),"Recap was not opt-in")
+        page.locator('#session-recap-toggle').focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#session-recap-metrics').is_visible() and
+                page.evaluate("document.activeElement?.id")=="session-recap-toggle",
+                "Recap start lost focus")
         original=page.locator("#listening-card").get_attribute("aria-label")
         mode=page.locator('#preview-mode')
         require(mode.get_attribute("aria-pressed")=="true","Continuous listening default changed")
@@ -6320,6 +6326,9 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
                 page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
                 "Revisiting started audio or lost focus")
         require(choices()==before,"Neutral navigation recorded a choice")
+        require(page.locator('#session-recap-automatic').inner_text()=="0" and
+                page.locator('#session-recap-next').inner_text()=="1",
+                "Recap conflated single preview/revisit with automatic completion or explicit Next")
         mode.click()
         # Exercise the real controller at the finite budget boundary using
         # the same synthetic media/provider fixtures as the quota test.
@@ -6352,6 +6361,10 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
                         "Limit reached" in page.locator('#preview-budget-status').inner_text(),
                         "Fifth completed clip did not hold the final unrated song")
         require(choices()==before,"Automatic preview budget manufactured votes")
+        require(page.locator('#session-recap-automatic').inner_text()=="5" and
+                page.locator('#session-recap-keeps').inner_text()=="0" and
+                page.locator('#session-recap-passes').inner_text()=="0",
+                "Recap did not distinguish five automatic completions from votes")
         page.locator("#stage-play").click()
         page.wait_for_function("""() =>
           document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
@@ -6399,6 +6412,19 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
         require(page.locator("#listening-card").get_attribute("aria-label")==second,
                 "Deliberate Retry Preview changed the selected song")
         require(choices()==after,"Retrying a quota-limited preview recorded an unintended vote")
+        require(page.locator('#session-recap-passes').inner_text()=="1" and
+                page.locator('#session-recap-unavailable').inner_text()=="0",
+                "Recap counted failed playback or missed the committed Pass")
+        page.locator('#listening-card [data-action="undo"]').click()
+        page.wait_for_function("""() => document.querySelector('#session-recap-passes')?.textContent==='0'""",timeout=TIMEOUT)
+        require(choices()==before,"Undo did not restore original decisions")
+        page.locator('#session-recap-reset').click()
+        require(page.locator('#session-recap-automatic').inner_text()=="0" and
+                page.locator('#session-recap-next').inner_text()=="0" and choices()==before,
+                "Recap reset changed saved decisions or retained counters")
+        page.locator('#session-recap-toggle').click()
+        require(page.locator('#session-recap-metrics').is_hidden() and choices()==before,
+                "Recap opt-out did not discard the counters")
         require(not errors,"Autoplay quota browser errors: "+"; ".join(errors))
         print(f"PASS {label}: quota stops autoplay, holds next song and permits deliberate retry")
     except Exception:
