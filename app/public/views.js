@@ -136,6 +136,20 @@ function renderListeningCard() {
   </div>`;
 }
 
+function renderMissionContext(){
+  // Shared challenges have their own goal and must not reveal or advertise
+  // ordinary discovery progress inside the challenge's blind experience.
+  if(challengeIds.length)return '';
+  const selected=activeMission?discoveryMissions(state.history,catalog,{period:missionPeriod}).cards.find(card=>card.id===activeMission):null;
+  if(!selected)return `<section class="mission-context" aria-label="Optional discovery goals"><span>Explore at your own pace.</span><button type="button" class="secondary-button" data-action="open-missions">Choose a discovery goal ↗</button></section>`;
+  const paused=Boolean(searchQuery)||(selected.id==='wild-card'&&state.discoveryMix!=='explore');
+  const message=searchQuery?'Manual search does not count toward this goal.':selected.id==='wild-card'&&state.discoveryMix!=='explore'?'Only Wild Card choices count toward this goal.':selected.complete?'Goal reached. Keep exploring or choose another goal.':selected.detail;
+  return `<section class="mission-context" aria-label="Selected discovery goal">
+    <div class="mission-context-detail"><strong>${html(selected.title)}</strong><span id="active-mission-status" role="status" aria-live="polite" aria-atomic="true">${selected.progress}/${selected.goal} · ${missionPeriod==='today'?'Today UTC':'Last 7 days UTC'}${paused?' · Not counting this mode':selected.complete?' · Reached':''}</span>
+    <progress aria-label="Selected goal progress" max="${selected.goal}" value="${selected.progress}"></progress><small>${html(message)} No preview playback or neutral skip counts.</small></div>
+    <div class="mission-context-actions"><button type="button" class="secondary-button" data-action="open-missions">Change goal ↗</button><button type="button" class="secondary-button" data-action="mission-dismiss">Clear goal</button></div>
+  </section>`;
+}
 function renderDiscovery() {
   const taste = computeTaste(state.history, catalog);
   const passport = getPassportProgress(state.history, quizStats);
@@ -157,6 +171,7 @@ function renderDiscovery() {
     <div class="discovery-paths" aria-label="Choose your discovery path" ${challengeIds.length?'hidden':''}><div class="path-heading"><span class="eyebrow">PICK A PATH</span><span>Change direction whenever you want</span></div><div class="path-options">
       ${[['familiar','◎','Comfort Zone','Saved artists & neighbors'],['balanced','✳','New Territory','Related music + broad hits'],['explore','↗','Wild Card','Unfamiliar genres & voices']].map(([mode,icon,title,sub])=>`<button class="path-option ${state.discoveryMix===mode?'selected':''}" data-path="${mode}" aria-pressed="${state.discoveryMix===mode}"><span>${icon}</span><strong>${title}</strong><small>${sub}</small></button>`).join('')}
     </div><p class="path-explainer" role="status"><strong>${state.discoveryMix==='familiar'?'Comfort Zone':state.discoveryMix==='explore'?'Wild Card':'New Territory'}:</strong> ${html(PATH_DESCRIPTIONS[state.discoveryMix] || PATH_DESCRIPTIONS.balanced)} ${searchQuery ? 'You are searching manually; the path resumes when you clear the search.' : ''}</p></div>
+    ${renderMissionContext()}
     <div class="discovery-grid"><div>${renderListeningCard()}<div class="compact-queue" data-queue-state="${html(queue.state)}" ${challengeIds.length?'hidden':''}><span class="queue-light" aria-hidden="true"></span><span><b id="queue-count">${queue.ready}</b> songs ahead <small id="queue-refill-status" role="status" aria-live="polite" aria-atomic="true">${html(queue.message)}</small></span><span class="queue-loaded">${html(queue.loadedLabel)}</span>${current&&!challengeIds.length?`<button type="button" id="queue-refill-button" class="secondary-button" data-action="load-more" aria-disabled="${queue.state==='loading'}">Find more songs</button>`:''}</div></div>
     <aside class="right-column" aria-label="Your discovery journey"><div class="panel journey-panel"><div class="panel-heading"><span class="panel-title">Your Journey</span><span class="panel-accent">✳</span></div><div class="journey-metrics"><div><strong>${taste.total}</strong><small>Explored</small></div><div><strong>${taste.liked}</strong><small>Kept</small></div><div><strong>${new Set(state.history.map(item=>item.artist).filter(Boolean)).size}</strong><small>Artists explored</small></div></div><div class="journey-progress"><span>Next Milestone</span><b>${10 - (taste.total % 10)} listens away</b></div><div class="journey-meter"><i style="width:${(taste.total % 10)*10}%"></i></div><p class="journey-caption">Every ten songs is another step into your musical map.</p></div>
     <div class="panel"><div class="panel-heading"><span class="panel-title">Your Sound</span><span style="color:var(--dim);font-size:12px">↗</span></div><button type="button" class="secondary-button profile-link" data-action="open-discovery-profile">Explore your recommendation profile ↗</button>${(()=>{const kept=state.history.filter(h=>h.action==='like'&&h.artist);const counts=new Map();for(const item of kept)counts.set(item.artist,(counts.get(item.artist)||0)+1);const best=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,3);return best.length ? `<div class="favorite-artists">${best.map(([artist,count])=>`<div><strong>${html(artist)}</strong><span>${count} kept</span></div>`).join('')}</div><p class="journey-caption">Based on songs you kept. Genre labels are only used when the catalog supplies them.</p>` : '<p class="empty-micro">Your choices will sketch your sound here.</p>';})()}</div>
