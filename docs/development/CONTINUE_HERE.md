@@ -1,3 +1,7 @@
+## December 8 — session recap validation follow-up
+
+- [48216388356](https://github.com/MasynNay/aftertone/actions/runs/48216388356) on `c47b20d` failed two existing structural Node assertions: the ordinary skip branch now uses braces and records the optional recap event, and verified storage now reconciles recap choices before returning. Corrected assertions in `3cd42ce` and `c688887` to explicitly enforce shared-challenge isolation and successful storage before recap changes. Added memoized DOM/state identity check in `a75f4d5` to avoid repeatedly recalculating counters on unchanged playback timeupdates. Fresh CI required; no browser evidence from failed run.
+
 ## December 8 — session recap checkpoint
 
 - Prior #131 head `f8737e777e2a42a160553ab0e043d11c6e6aa392` passed [48214763587](https://github.com/MasynNay/aftertone/actions/runs/48214763587) (Node/build, Chromium and Firefox; deployment skipped).
