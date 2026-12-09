@@ -1058,8 +1058,12 @@ async function togglePlayback(track, automatic = false) {
   }
 }
 
+let recapRenderPanel=null,recapRenderState=null;
 function updateSessionRecapView(){
-  const panel=$('#session-recap');if(!panel)return;
+  const panel=$('#session-recap');
+  if(!panel){recapRenderPanel=null;recapRenderState=null;return;}
+  if(panel===recapRenderPanel&&sessionRecap===recapRenderState)return;
+  recapRenderPanel=panel;recapRenderState=sessionRecap;
   const counts=sessionRecapCounts(sessionRecap);
   const metrics=$('#session-recap-metrics'),reset=$('#session-recap-reset');
   if(metrics)metrics.hidden=!sessionRecap;
