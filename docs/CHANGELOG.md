@@ -1,3 +1,7 @@
+## Integrated candidate — mission context (December 8, 2026)
+
+- Selected Discovery Missions now appear in the listening room, using actual reversible progress, explicit search/path exclusions and accessible change/clear controls. Shared challenges omit the context; blind mode retains aggregate-only information. New model/view and browser regressions added. Previous Missions CI passed; fresh combined validation pending. No release.
+
 ## Integrated candidate — Discovery Missions (December 8, 2026)
 
 - Added four optional, tab-only goals derived from distinct retained ordinary-discovery choices in current UTC day or seven-day windows. Progress reflects Undo, excludes unsupported contexts and dates, reports metadata coverage and does not alter music preferences or storage. Added keyboard, period, opt-out and Undo regression coverage. Previous Rediscovery CI passed; new combined validation pending.
