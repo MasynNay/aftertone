@@ -62,7 +62,7 @@ test('only same-song listening controls regain focus through card redraws',()=>{
   assert.match(render,/!replacement\.closest\('\[hidden\], \[inert\]'\)/);
   assert.match(render,/replacement\.getClientRects\(\)\.length/);
   assert.match(render,/replacement\.focus\(\{preventScroll:true\}\)/);
-  const go=main.slice(main.indexOf('function goTo(nextView)'),main.indexOf('function render()'));
+  const go=main.slice(main.indexOf('function goTo(nextView,{deferTopUp=false}={})'),main.indexOf('function render()'));
   assert.match(go,/view = nextView;[\s\S]*?render\(\);[\s\S]*?main\.focus\(\{preventScroll:true\}\)/);
 });
 
@@ -162,7 +162,7 @@ test('mobile Filters dismissal, search submission, and navigation always synchro
   assert.match(helper,/focus\(\{preventScroll:true\}\)/);
   assert.match(main,/case 'close-mobile-filters': return setMobileFiltersOpen\(false,'toggle'\)/);
   assert.match(main,/setMobileFiltersOpen\(!opened,'close'\)/);
-  const go=main.slice(main.indexOf('function goTo(nextView)'),main.indexOf('function render()'));
+  const go=main.slice(main.indexOf('function goTo(nextView,{deferTopUp=false}={})'),main.indexOf('function render()'));
   assert.match(go,/setMobileFiltersOpen\(false\)/);
   const submit=main.slice(main.indexOf("document.addEventListener('submit'"),main.indexOf("document.addEventListener('input'"));
   assert.match(submit,/setMobileFiltersOpen\(false\)/);
@@ -176,7 +176,7 @@ test('mobile Filters dismissal, search submission, and navigation always synchro
 
 test('mobile Filters temporarily behave as a focused dialog and unwind on desktop resize',()=>{
   const helper=main.slice(main.indexOf("function setMobileFiltersOpen("),
-    main.indexOf("function goTo(nextView)"));
+    main.indexOf("function goTo(nextView,{deferTopUp=false}={})"));
   assert.match(helper,/side\.setAttribute\('role','dialog'\)/);
   assert.match(helper,/side\.setAttribute\('aria-modal','true'\)/);
   assert.match(helper,/side\.removeAttribute\('aria-modal'\)/);
