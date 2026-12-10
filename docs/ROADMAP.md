@@ -1,3 +1,19 @@
+## Backup identity integrity — December 10, 2026
+
+- Previous exact integrated head `ad39709` passed [48452035987](https://github.com/MasynNay/aftertone/actions/runs/48452035987): Node/build, Chromium, Firefox and screenshot artifact; deployment skipped.
+- Candidate changes `d69da86` and `28ce115`: reject ambiguous duplicate decision IDs, saved track IDs and tournament IDs during both import and export. Restore comparison now warns when retained favorites change title/artist or retained tournaments lose or change recorded votes, even with identical category totals. Two Node regressions exercise malformed imports, corrupted local exports, no-write guarantees, lost/replaced votes and legitimate tournament advancement. No backup format change. Fresh exact-head CI required; physical cross-device restore and live-provider rights remain open.
+- Future roadmap refinements (post-release, proposals only):
+
+| Proposal | First acceptance slice |
+| --- | --- |
+| Collection repair workshop | Read-only local audit with duplicate/missing-record explanations and explicit backup-first repair; no automatic deletion or provider requests. |
+| Tournament timeline | Revisit actual recorded bracket or league decisions, compare snapshots locally, disclose incomplete history and never invent votes. |
+| Backup confidence center | Inspect supported file version, counts, identity conflicts and potential losses before opening a restore confirmation; no writes or uploads. |
+| Listening discovery atlas | Connect actual retained artist/genre evidence across trails and Taste Map; label sparse samples, support keyboard traversal, never fabricate recommendations or listening duration. |
+| Release evidence dashboard | Link exact commit, synthetic browser results, physical device checklist and provider-permission status separately; no automatic claim of public readiness. |
+
+Keep the current candidate focused on regression correction and release acceptance. The new proposals do not imply permission to use third-party recordings, lyrics or artwork.
+
 ## Data protection stabilization — December 9, 2026
 
 - Exact candidate head `8d75392` passed [48367711257](https://github.com/MasynNay/aftertone/actions/runs/48367711257), including Node/build, Chromium, Firefox and outage retry. Deployment skipped.
