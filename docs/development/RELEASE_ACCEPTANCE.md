@@ -4,8 +4,8 @@ Scope: [PR #131](https://github.com/MasynNay/aftertone/pull/131). This is a revi
 
 | Gate | Evidence required | Current status |
 | --- | --- | --- |
-| Node and static build | Current exact-head green workflow | Prior stabilization passed; new outage regression pending |
-| Chromium and Firefox | Current exact-head synthetic provider/browser smoke | Prior stabilization passed; new outage regression pending |
+| Node and static build | Current exact-head green workflow | Prior outage regression passed; backup protection pending |
+| Chromium and Firefox | Current exact-head synthetic provider/browser smoke | Prior outage regression passed; backup protection pending |
 | Mobile and keyboard | Automated narrow-screen/keyboard tests plus physical iOS Safari and Android/desktop acceptance | Prior synthetic CI passed; physical devices pending |
 | Backup and recovery | Restore, quota rejection, cancel, Undo, malformed input; real cross-device round trip | Automated baseline exists; manual acceptance pending (#5) |
 | Provider outage | Throttle, timeout, unavailable preview, cancel and retry; authorized real-provider check | Automated baseline exists; live verification pending (#2) |
@@ -32,3 +32,7 @@ Additional acceptance: from Collection, prepare a saved artist search, edit or c
 | #126 | Rights documentation/outreach remains separate | Review actual permissions; never infer authorization |
 
 All seven original PRs remain open; #131 is a draft and currently reports mergeable. Do not treat this as approval. During physical acceptance, focus recap Reset and mission Change while a preview advances, verify keyboard activation cannot rate a song accidentally, and ensure Sound DNA disclosure stays open during a same-view redraw. Verify editable artist shortcut does not trigger initial top-up or preview prewarm. Record actual observations with exact commit and browser version.
+
+## Backup protection follow-up (December 9)
+
+Exact head `8d75392` passed [48367711257](https://github.com/MasynNay/aftertone/actions/runs/48367711257). New stale-confirmation and full-profile readback safeguards require fresh CI. Verify rejected writes restore all affected keys, visible feedback and focus, same-file retry, and v1 preservation of newer optional keys. Physical cross-device transfer remains pending. Native localStorage is not atomic across tabs; do not claim complete concurrent-write protection.
