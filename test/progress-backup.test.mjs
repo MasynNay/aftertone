@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createInitialState} from '../app/src/taste.mjs';
 import {STORAGE_KEY,loadState,saveState} from '../app/src/persistence.mjs';
-import {createTournament,DUEL_STORAGE_KEY,loadDuelStore,saveDuelStore} from '../app/src/duels.mjs';
+import {createTournament,DUEL_STORAGE_KEY,loadDuelStore,saveDuelStore,nextDuelMatch,voteDuel} from '../app/src/duels.mjs';
 import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,snapshotProgressForRestore,restoreProgressBackup} from '../app/src/progress-backup.mjs';
 import {createViews} from '../app/public/views.js';
 
@@ -466,4 +466,50 @@ test('unverifiable or incomplete rollback is never reported as successful',()=>{
   }};
   assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/rollback was incomplete/);
   assert.notEqual(dest.getItem(STORAGE_KEY),before[STORAGE_KEY]);
+});
+
+test('duplicate history, saved track and tournament identities are rejected on export and restore',()=>{
+  const source=populated();
+  const original=JSON.parse(createProgressBackup(source));
+  const cases=[
+    ['history',STORAGE_KEY,raw=>{raw.session.history.push({...raw.session.history[0],action:'pass'});},raw=>JSON.stringify(raw.session)],
+    ['saved tracks',STORAGE_KEY,raw=>{raw.session.savedTracks.push({...raw.session.savedTracks[0],title:'Conflicting title'});},raw=>JSON.stringify(raw.session)],
+    ['tournaments',DUEL_STORAGE_KEY,raw=>{raw.tournaments.push({...raw.tournaments[0],name:'Conflicting name'});},raw=>JSON.stringify({version:1,tournaments:raw.tournaments})],
+  ];
+  for(const [label,key,mutate,localValue] of cases){
+    const raw=structuredClone(original);mutate(raw);
+    const target=populated(),before=target.entries();
+    assert.throws(()=>restoreProgressBackup(target,JSON.stringify(raw)),/duplicate|damaged/,label);
+    assert.deepEqual(target.entries(),before,label+' restore changed storage');
+    target.setItem(key,localValue(raw));
+    const damaged=target.entries();
+    assert.throws(()=>createProgressBackup(target),/damaged/,label);
+    assert.deepEqual(target.entries(),damaged,label+' export changed storage');
+  }
+});
+test('same-count restore comparison identifies altered saved details and missing or changed duel votes',()=>{
+  const browser=populated(),raw=JSON.parse(createProgressBackup(browser));
+  const initial=raw.tournaments[0],match=nextDuelMatch(initial);
+  const voted=voteDuel(initial,match.id,match.a,1730000000010);
+  raw.tournaments=[voted];
+  browser.setItem(DUEL_STORAGE_KEY,JSON.stringify({version:1,tournaments:[voted]}));
+  const current=inspectProgressBackup(createProgressBackup(browser)),before=browser.entries();
+  const altered=structuredClone(raw);
+  altered.session.savedTracks[0].title='Altered title';
+  altered.tournaments=[initial];
+  const lost=inspectProgressBackup(JSON.stringify(altered));
+  assert.deepEqual(compareProgressSummaries(current.summary,lost.summary).reductions,[]);
+  assert.deepEqual(compareProgressContents(current,lost),[
+    {label:'Retained favorites changing title or artist',count:1},
+    {label:'Retained tournaments losing or changing recorded votes',count:1}
+  ]);
+  altered.session.savedTracks=raw.session.savedTracks;
+  altered.tournaments=[voteDuel(initial,match.id,match.b,1730000000011)];
+  assert.deepEqual(compareProgressContents(current,inspectProgressBackup(JSON.stringify(altered))),[
+    {label:'Retained tournaments losing or changing recorded votes',count:1}
+  ]);
+  const advancedMatch=nextDuelMatch(voted);
+  altered.tournaments=[voteDuel(voted,advancedMatch.id,advancedMatch.a,1730000000012)];
+  assert.deepEqual(compareProgressContents(current,inspectProgressBackup(JSON.stringify(altered))),[]);
+  assert.deepEqual(browser.entries(),before);
 });
