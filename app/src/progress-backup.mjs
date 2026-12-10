@@ -413,3 +413,33 @@ export function restoreProgressBackup(storage,text,{expectedSnapshot=null}={}) {
   }
   return summary;
 }
+
+/** Read-only confidence check. No storage mutation, restore, or provider IO.
+ * A damaged current profile does not make a valid file invalid. Counts and
+ * identity differences are aggregate only; never expose the raw backup here. */
+export function reviewProgressBackup(storage,text) {
+  const incoming=inspectProgressBackup(text);
+  const s=incoming.summary;
+  const lines=[
+    'Valid AFTERTONE backup · version '+s.version,
+    s.favorites+' saved songs · '+s.decisions+' listening choices · '+s.tournaments+' tournaments',
+    s.artists+' favorite artists · '+s.quizCorrect+'/'+s.quizAnswered+' Tune Lab answers',
+    (s.personalPlaylists||0)+' personal playlists · '+(s.personalPlaylistSongs||0)+' memberships',
+    s.version===1?'Older format: imported playlist and lyric timing would stay unchanged.':
+      s.playlistTracks+' imported playlist songs · '+s.lyricOffsets+' lyric timing adjustments',
+  ];
+  if(s.missingFavoriteMetadata)
+    lines.push('Warning: '+s.missingFavoriteMetadata+' saved IDs lack song details.');
+  try {
+    const current=inspectProgressBackup(createProgressBackup(storage));
+    const counts=compareProgressSummaries(current.summary,s);
+    const changes=compareProgressContents(current,incoming);
+    lines.push('Current → backup (replacement, not a merge):',...counts.lines);
+    if(counts.reductions.length)lines.push('Warning: restoring would reduce '+counts.reductions.join(', ')+'.');
+    if(changes.length)lines.push('Warning: existing items would be removed or changed:',...changes.map(c=>c.label+': '+c.count));
+  }catch {
+    lines.push('Current browser progress could not be verified. Comparison unavailable.');
+  }
+  lines.push('Check only: nothing was restored or uploaded. Choose Restore Backup separately to replace progress.');
+  return {summary:s,lines};
+}
