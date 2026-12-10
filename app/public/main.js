@@ -5,7 +5,7 @@ import { createInitialState, computeTaste, selectNext, recordChoice, removeFavor
 import { makeRecognitionQuiz } from '/src/quiz.mjs';
 import {loadQuizStats,saveQuizStats,nextQuizStats} from '/src/quiz-progress.mjs';
 import { loadState, saveState } from '/src/persistence.mjs';
-import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, restoreProgressBackup } from '/src/progress-backup.mjs';
+import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, snapshotProgressForRestore, restoreProgressBackup } from '/src/progress-backup.mjs';
 import { encodeChallenge, decodeChallenge, isPublicDeezerChallengeId } from '/src/challenge.mjs';
 import { createViews,TASTE_SECTIONS } from './views.js';
 import {createCatalogIndex,createSavedEligibilityCache} from '/src/catalog-index.mjs';
@@ -2666,6 +2666,7 @@ async function importProgressBackupFile(file) {
     if(file.size>BACKUP_MAX_BYTES)throw new Error('Backup must be smaller than 4 MB.');
     const content=await file.text();
     const incomingPlan=inspectProgressBackup(content);
+    const expectedSnapshot=snapshotProgressForRestore(localStorage,incomingPlan);
     const preview=incomingPlan.summary;
     const optional=preview.version===1
       ? 'This older backup does not contain imported playlists or lyric timing adjustments. Those existing settings will stay unchanged.'
@@ -2703,7 +2704,7 @@ async function importProgressBackupFile(file) {
       announceProgressBackup('Restore canceled. Your existing progress was not changed.');
       return;
     }
-    restoreProgressBackup(localStorage,content);
+    restoreProgressBackup(localStorage,content,{expectedSnapshot});
     announceProgressBackup('Progress restored. Reloading AFTERTONE…');
     stopAudio();
     window.location.reload(); // Rehydrate the existing app from the validated saved state.
