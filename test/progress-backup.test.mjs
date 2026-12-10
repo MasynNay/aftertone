@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createInitialState} from '../app/src/taste.mjs';
 import {STORAGE_KEY,loadState,saveState} from '../app/src/persistence.mjs';
 import {createTournament,DUEL_STORAGE_KEY,loadDuelStore,saveDuelStore} from '../app/src/duels.mjs';
-import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,restoreProgressBackup} from '../app/src/progress-backup.mjs';
+import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,snapshotProgressForRestore,restoreProgressBackup} from '../app/src/progress-backup.mjs';
 import {createViews} from '../app/public/views.js';
 
 function storage(initial={}) {
@@ -378,9 +378,9 @@ test('restore confirmation surfaces the comparison and warns when counts fall',(
   assert.match(restore,/WARNING: Restoring would reduce:/);
   assert.match(restore,/Current browser progress could not be verified/);
   assert.match(restore,/if\(!window.confirm\(message\)\)/);
-  assert.match(restore,/restoreProgressBackup\(localStorage,content\)/);
+  assert.match(restore,/restoreProgressBackup\(localStorage,content,\{expectedSnapshot\}\)/);
   assert.ok(restore.indexOf('compareProgressSummaries')<restore.indexOf('window.confirm'));
-  assert.ok(restore.indexOf('window.confirm')<restore.indexOf('restoreProgressBackup(localStorage,content)'));
+  assert.ok(restore.indexOf('window.confirm')<restore.indexOf('restoreProgressBackup(localStorage,content,{expectedSnapshot})'));
 });
 
 test('identity-aware restore warns about same-size replacements and changed decisions without writes',()=>{
@@ -410,4 +410,60 @@ test('retained favorites losing metadata are distinguished from missing IDs and 
   const changes=compareProgressContents(current,inspectProgressBackup(JSON.stringify(replacement)));
   assert.deepEqual(changes,[{label:'Retained favorites losing song details',count:1}]);
   assert.throws(()=>compareProgressContents({},current),/Validated restore plans/);
+});
+
+test('stale confirmation refuses to overwrite a later local change without writing any key',()=>{
+  const dest=populated(),payload=createProgressBackup(populated());
+  const expectedSnapshot=snapshotProgressForRestore(dest,inspectProgressBackup(payload));
+  dest.setItem('aftertone:tune-lab:v1',JSON.stringify({answered:5,correct:4}));
+  const before=dest.entries();
+  const guarded={...dest,setItem:()=>assert.fail('stale restore wrote storage'),removeItem:()=>assert.fail('stale restore removed storage')};
+  assert.throws(()=>restoreProgressBackup(guarded,payload,{expectedSnapshot}),/Saved progress changed while confirming.*Nothing was changed/);
+  assert.deepEqual(dest.entries(),before);
+});
+test('legacy v1 confirmation snapshots only replaced keys, preserving later optional changes',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.version=1;delete raw.playlist;delete raw.lyricOffsets;
+  const payload=JSON.stringify(raw),expectedSnapshot=snapshotProgressForRestore(dest,inspectProgressBackup(payload));
+  dest.setItem('aftertone:lyric-offsets:v1',JSON.stringify({'deezer:200':99}));
+  assert.equal(restoreProgressBackup(dest,payload,{expectedSnapshot}).version,1);
+  assert.equal(JSON.parse(dest.getItem('aftertone:lyric-offsets:v1'))['deezer:200'],99);
+});
+test('restore checks the complete profile after all writes and rolls back cross-key clobbering',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.session.volume=88;raw.lyricOffsets['deezer:200']=99;
+  const before=dest.entries();
+  let clobber=true;
+  const wrapped={...dest,setItem:(key,value)=>{
+    dest.setItem(key,value);
+    if(key==='aftertone:lyric-offsets:v1'&&clobber){clobber=false;dest.setItem(STORAGE_KEY,'{}');}
+  }};
+  assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/previous data was restored/);
+  assert.deepEqual(dest.entries(),before);
+});
+test('rollback does not rewrite untouched keys and reports success only after full readback',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.session.volume=88;raw.quiz.answered=9;
+  const before=dest.entries();
+  let rejected=0;
+  const wrapped={...dest,setItem:(key,value)=>{
+    if(key==='aftertone:tune-lab:v1'){rejected++;throw new Error('quota');}
+    dest.setItem(key,value);
+  }};
+  assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/previous data was restored/);
+  assert.equal(rejected,1);
+  assert.deepEqual(dest.entries(),before);
+});
+test('unverifiable or incomplete rollback is never reported as successful',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.session.volume=88;raw.quiz.answered=9;
+  const before=dest.entries();
+  let failed=false;
+  const wrapped={...dest,setItem:(key,value)=>{
+    if(key==='aftertone:tune-lab:v1'){failed=true;throw new Error('quota');}
+    if(failed&&key===STORAGE_KEY)return; // silently discard the corrective write
+    dest.setItem(key,value);
+  }};
+  assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/rollback was incomplete/);
+  assert.notEqual(dest.getItem(STORAGE_KEY),before[STORAGE_KEY]);
 });
