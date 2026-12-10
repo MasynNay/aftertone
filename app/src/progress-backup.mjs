@@ -62,6 +62,13 @@ function safeSession(raw) {
      normalized.favorites.length!==raw.favorites.length ||
      normalized.savedTracks.length!==raw.savedTracks.length)
     throw new Error('Backup contains invalid, duplicate, or unsupported tracks.');
+  // recordChoice and collection ingestion maintain one record per track ID.
+  // Reject ambiguous archives rather than double-counting taste evidence or
+  // letting a later Map entry silently shadow an earlier saved record.
+  for(const records of [normalized.history,normalized.savedTracks]) {
+    if(new Set(records.map(item=>item.id)).size!==records.length)
+      throw new Error('Backup contains duplicate listening or saved track identities.');
+  }
   // Only retain the recordChoice fields. Arbitrary keys from imported JSON
   // must not become persistent UI or recommendation state.
   normalized.history=normalized.history.map(event=>({
@@ -85,7 +92,7 @@ function safeDuels(value) {
     throw new Error('Backup contains invalid tournament metadata.');
   const stub={getItem:key=>key===DUEL_STORAGE_KEY?JSON.stringify({version:1,tournaments:value}):null};
   const loaded=loadDuelStore(stub);
-  if(loaded.length!==value.length)
+  if(loaded.length!==value.length || new Set(loaded.map(t=>t.id)).size!==loaded.length)
     throw new Error('Backup contains a damaged or unsupported tournament.');
   return loaded;
 }
@@ -310,11 +317,38 @@ export function compareProgressContents(current,incoming) {
   add('Saved songs absent from backup',missing(old.favorites,next.favorites));
   const oldMetadata=new Set(old.savedTracks.map(t=>t.id)),nextMetadata=new Set(next.savedTracks.map(t=>t.id));
   add('Retained favorites losing song details',old.favorites.filter(id=>nextFavorites.has(id)&&oldMetadata.has(id)&&!nextMetadata.has(id)).length);
+  const oldTracks=new Map(old.savedTracks.map(t=>[t.id,t]));
+  const nextTracks=new Map(next.savedTracks.map(t=>[t.id,t]));
+  add('Retained favorites changing title or artist',old.favorites.filter(id=>{
+    if(!nextFavorites.has(id)||!oldTracks.has(id)||!nextTracks.has(id))return false;
+    const a=oldTracks.get(id),b=nextTracks.get(id);
+    return a.title!==b.title||a.artist!==b.artist;
+  }).length);
   const choices=new Map(next.history.map(e=>[e.id,e.action]));
   add('Listening choices absent from backup',missing(old.history.map(e=>e.id),next.history.map(e=>e.id)));
   add('Listening choices changing Keep/Pass',new Set(old.history.filter(e=>choices.has(e.id)&&choices.get(e.id)!==e.action).map(e=>e.id)).size);
   const oldDuels=before.get(DUEL_STORAGE_KEY)?.tournaments||[],nextDuels=after.get(DUEL_STORAGE_KEY)?.tournaments||[];
   add('Tournaments absent from backup',missing(oldDuels.map(t=>t.id),nextDuels.map(t=>t.id)));
+  const nextDuelById=new Map(nextDuels.map(t=>[t.id,t]));
+  // Compare actual recorded decisions, not tournament totals. Match identity
+  // includes round, contestants and match ID; bronze is its own stage.
+  const votes=t=>{
+    const entries=[];
+    for(const [round,matches] of t.rounds.entries())
+      for(const match of matches)if(match.winner)
+        entries.push([JSON.stringify([round,match.id,match.a,match.b]),match.winner]);
+    if(t.thirdPlace?.winner) {
+      const m=t.thirdPlace;
+      entries.push([JSON.stringify(['bronze',m.id,m.a,m.b]),m.winner]);
+    }
+    return new Map(entries);
+  };
+  add('Retained tournaments losing or changing recorded votes',oldDuels.filter(t=>{
+    const replacement=nextDuelById.get(t.id);
+    if(!replacement)return false;
+    const nextVotes=votes(replacement);
+    return [...votes(t)].some(([id,winner])=>nextVotes.get(id)!==winner);
+  }).length);
   const artistKey=name=>name.normalize('NFKD').replace(/\p{M}/gu,'').trim().toLowerCase();
   add('Favorite artists absent from backup',missing((before.get(ARTISTS_KEY)||[]).map(artistKey),(after.get(ARTISTS_KEY)||[]).map(artistKey)));
   if(after.has(PLAYLIST_KEY)) {
