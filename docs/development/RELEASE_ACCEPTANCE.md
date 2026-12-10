@@ -36,3 +36,7 @@ All seven original PRs remain open; #131 is a draft and currently reports mergea
 ## Backup protection follow-up (December 9)
 
 Exact head `8d75392` passed [48367711257](https://github.com/MasynNay/aftertone/actions/runs/48367711257). New stale-confirmation and full-profile readback safeguards require fresh CI. Verify rejected writes restore all affected keys, visible feedback and focus, same-file retry, and v1 preservation of newer optional keys. Physical cross-device transfer remains pending. Native localStorage is not atomic across tabs; do not claim complete concurrent-write protection.
+
+## Backup confidence review (December 10)
+
+Exact head `6a0dc98` passed [48646738623](https://github.com/MasynNay/aftertone/actions/runs/48646738623), including duplicate identity and vote-loss regressions. Deployment skipped. New Check Backup is read-only, separate from Restore Backup; verify valid/invalid/legacy files, comparison warnings, current damaged-profile disclosure, no dialog, no storage mutation, no provider traffic, focus return and narrow viewport wrapping. Three Node regressions and shared Chromium/Firefox browser scenarios added. Fresh exact-head CI and physical-device acceptance required. No claim of cross-tab atomicity or provider authorization.
