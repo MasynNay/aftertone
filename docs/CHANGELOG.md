@@ -1,3 +1,7 @@
+## Integrated candidate — backup restore stabilization (December 9, 2026)
+
+- Prevent stale restore confirmations from overwriting changes to affected storage keys. Verify the full resulting profile after restore and original snapshot after rollback. Avoid rewriting untouched keys; retain legacy optional-key behavior and truthful incomplete-rollback warning. Added five Node regressions and browser quota-failure/retry scenario. Prior CI passed; fresh validation pending.
+
 ## December 9 — catalog recovery regression
 
 Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
