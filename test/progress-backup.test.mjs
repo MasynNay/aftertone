@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createInitialState} from '../app/src/taste.mjs';
 import {STORAGE_KEY,loadState,saveState} from '../app/src/persistence.mjs';
 import {createTournament,DUEL_STORAGE_KEY,loadDuelStore,saveDuelStore,nextDuelMatch,voteDuel} from '../app/src/duels.mjs';
-import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,snapshotProgressForRestore,restoreProgressBackup} from '../app/src/progress-backup.mjs';
+import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,snapshotProgressForRestore,restoreProgressBackup,reviewProgressBackup} from '../app/src/progress-backup.mjs';
 import {createViews} from '../app/public/views.js';
 
 function storage(initial={}) {
@@ -512,4 +512,45 @@ test('same-count restore comparison identifies altered saved details and missing
   altered.tournaments=[voteDuel(voted,advancedMatch.id,advancedMatch.a,1730000000012)];
   assert.deepEqual(compareProgressContents(current,inspectProgressBackup(JSON.stringify(altered))),[]);
   assert.deepEqual(browser.entries(),before);
+});
+
+test('read-only backup review reports same-size identity changes, reductions and no mutation',()=>{
+  const current=populated(),raw=JSON.parse(createProgressBackup(current));
+  raw.session.savedTracks[0].title='Different title';
+  raw.artists=[];
+  const before=current.entries();
+  const readonly={getItem:current.getItem,setItem:()=>assert.fail('unexpected write'),removeItem:()=>assert.fail('unexpected removal')};
+  const review=reviewProgressBackup(readonly,JSON.stringify(raw));
+  assert.equal(review.summary.version,2);
+  assert.ok(review.lines.includes('Saved songs: 1 → 1 (0)'));
+  assert.ok(review.lines.includes('Retained favorites changing title or artist: 1'));
+  assert.ok(review.lines.some(line=>line.includes('restoring would reduce Favorite artists')));
+  assert.ok(review.lines.at(-1).includes('nothing was restored or uploaded'));
+  assert.deepEqual(current.entries(),before);
+});
+test('backup review distinguishes invalid files, unreadable current data and legacy coverage',()=>{
+  const current=populated(),legacy=JSON.parse(createProgressBackup(current));
+  legacy.version=1;delete legacy.playlist;delete legacy.lyricOffsets;delete legacy.session.savedTracks;
+  const before=current.entries();
+  const review=reviewProgressBackup(current,JSON.stringify(legacy));
+  assert.ok(review.lines.some(line=>line.includes('Older format')));
+  assert.ok(review.lines.some(line=>line.includes('saved IDs lack song details')));
+  assert.ok(review.lines.some(line=>line.includes('Imported playlist songs: unchanged')));
+  assert.deepEqual(current.entries(),before);
+  const unreadable={getItem:()=>{throw new Error('denied')}};
+  assert.ok(reviewProgressBackup(unreadable,JSON.stringify(legacy)).lines.some(line=>line.includes('Comparison unavailable')));
+  assert.throws(()=>reviewProgressBackup(current,'{'),/not valid JSON/);
+  assert.deepEqual(current.entries(),before);
+});
+test('collection offers a distinct read-only file picker and accessible status',()=>{
+  const markup=createViews({state:createInitialState(),catalog:[],current:null,allGenres:['all'],
+    challengeIds:[],challengeResponses:[],catalogWarning:'',catalogLive:true,
+    collectionQuery:'',collectionSort:'recent'}).renderCollection();
+  assert.match(markup,/data-action="check-progress" aria-describedby="collection-backup-note"/);
+  assert.match(markup,/id="progress-check-file"[^>]*type="file"[^>]*hidden/);
+  assert.match(markup,/Check Backup reviews a local file without restoring it/);
+  const code=readFileSync(new URL('../app/public/main.js',import.meta.url),'utf8');
+  const review=code.split('async function checkProgressBackupFile(file) {')[1].split('async function importProgressBackupFile(file) {')[0];
+  assert.match(review,/reviewProgressBackup\(localStorage,content\)/);
+  assert.doesNotMatch(review,/window\.confirm|restoreProgressBackup\(|\.reload\(|\.setItem\(|\.removeItem\(/);
 });
