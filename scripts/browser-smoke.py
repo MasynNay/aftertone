@@ -797,7 +797,34 @@ def check_backup_restore_cross_browser(browser, base):
         require(page.evaluate(
             "(keys) => keys.map(k => localStorage.getItem(k))", keys)==before_cancel,
             "Canceling restore unexpectedly modified saved progress")
-        # Repeat the same file after dismissal; the file input must be reset.
+        # Simulate a browser storage quota failure after the session key has
+        # already been written. All six actual localStorage keys must roll back.
+        page.evaluate("""() => {
+          const original=Storage.prototype.setItem;
+          window.__originalBackupSet=original;
+          let failed=false;
+          Storage.prototype.setItem=function(key,value) {
+            if(this===localStorage&&key==='aftertone:tune-lab:v1'&&!failed){
+              failed=true;throw new DOMException('Fixture quota failure','QuotaExceededError');
+            }
+            return original.call(this,key,value);
+          };
+        }""")
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.locator("#progress-backup-file").set_input_files({
+            "name":download.suggested_filename,
+            "mimeType":"application/json",
+            "buffer":json.dumps(backup).encode("utf-8"),
+        })
+        page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+            'Your previous data was restored.')""",timeout=TIMEOUT)
+        require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before_cancel,
+                "Rejected backup left partially replaced browser progress")
+        require(page.evaluate("document.activeElement?.dataset?.action==='restore-progress'"),
+                "Failed restore lost keyboard focus")
+        page.evaluate("""() => {Storage.prototype.setItem=window.__originalBackupSet;
+          delete window.__originalBackupSet;}""")
+        # Repeat the same file after failure; the file input must be reset.
         page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#progress-backup-file").set_input_files({
             "name":download.suggested_filename,
