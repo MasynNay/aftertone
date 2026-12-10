@@ -1,3 +1,9 @@
+## December 9 — backup protection checkpoint
+
+- Prior exact #131 head `8d75392d9420cedb781f0b9139523a19a0390207` passed [48367711257](https://github.com/MasynNay/aftertone/actions/runs/48367711257) (Node/build, Chromium, Firefox; deploy skipped).
+- Continued `integration/taste-map-v013`: backup module `921e832`, controller `e38e28a`, Node tests `3433cc4`, browser regression `a9017c6`. Snapshot affected storage keys before confirmation; reject stale snapshot without writes; verify whole profile after writes and rollback; avoid untouched-key rollback writes. Five Node regressions and browser Storage quota injection verify unchanged keys, visible feedback, focus and retry. No backup format change. Fresh CI required; local full checkout/testing not performed.
+- Future proposals: backup confidence check, portable collection audit, cross-tab protection, accessibility expansion and redacted provider health dashboard. Native localStorage does not supply atomic cross-tab transactions; stale preflight reduces but cannot eliminate race risk. Physical-device checks, live provider and permissions #2/#3/#126 remain unresolved. No release, main or Keystoria changes.
+
 ## December 9 — catalog recovery regression
 
 Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
