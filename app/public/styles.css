@@ -3434,3 +3434,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Explicit saved-artist search draft; no provider action until submit. */
 .saved-artist-search{width:100%;min-height:44px;margin-top:8px;white-space:normal;overflow-wrap:anywhere;}
+
+/* Preserve the readable, bounded lines of a local backup review. */
+.backup-review-status {white-space:pre-line;overflow-wrap:anywhere;}
