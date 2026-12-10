@@ -5,7 +5,7 @@ import { createInitialState, computeTaste, selectNext, recordChoice, removeFavor
 import { makeRecognitionQuiz } from '/src/quiz.mjs';
 import {loadQuizStats,saveQuizStats,nextQuizStats} from '/src/quiz-progress.mjs';
 import { loadState, saveState } from '/src/persistence.mjs';
-import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, snapshotProgressForRestore, restoreProgressBackup } from '/src/progress-backup.mjs';
+import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, snapshotProgressForRestore, restoreProgressBackup, reviewProgressBackup } from '/src/progress-backup.mjs';
 import { encodeChallenge, decodeChallenge, isPublicDeezerChallengeId } from '/src/challenge.mjs';
 import { createViews,TASTE_SECTIONS } from './views.js';
 import {createCatalogIndex,createSavedEligibilityCache} from '/src/catalog-index.mjs';
@@ -2652,6 +2652,30 @@ function downloadProgressBackup() {
   }
 }
 let progressRestoreBusy=false;
+async function checkProgressBackupFile(file) {
+  if(progressRestoreBusy||view!=='collection')return;
+  progressRestoreBusy=true;
+  const button=$('[data-action="check-progress"]');
+  if(button)button.disabled=true;
+  try {
+    announceProgressBackup('Checking backup file without restoring…');
+    if(file.size>BACKUP_MAX_BYTES)throw new Error('Backup must be smaller than 4 MB.');
+    const content=await file.text();
+    if(view!=='collection')return;
+    const result=reviewProgressBackup(localStorage,content);
+    announceProgressBackup(result.lines.join('\n'));
+  }catch(error) {
+    if(view==='collection')announceProgressBackup((error.message||'Could not check backup.')+' Nothing was restored.');
+  }finally {
+    progressRestoreBusy=false;
+    const action=$('[data-action="check-progress"]');
+    if(action&&view==='collection'){
+      action.disabled=false;
+      if(document.activeElement===document.body||document.activeElement===action)
+        action.focus({preventScroll:true});
+    }
+  }
+}
 async function importProgressBackupFile(file) {
   // File.text() is asynchronous. Guard against overlapping restore attempts.
   if (progressRestoreBusy) return;
@@ -3242,7 +3266,8 @@ document.addEventListener('click', async (event) => {
     case 'export-json': return exportLibrary('json');
     case 'export-csv': return exportLibrary('csv');
     case 'backup-progress': return downloadProgressBackup();
-    case 'restore-progress': return $('#progress-backup-file')?.click();
+    case 'check-progress': if(!progressRestoreBusy)return $('#progress-check-file')?.click();return;
+    case 'restore-progress': if(!progressRestoreBusy)return $('#progress-backup-file')?.click();return;
     case 'share-challenge': return shareChallenge();
     case 'reset-challenge-draft': {
       const focused=document.activeElement===action;
@@ -3348,6 +3373,12 @@ main.addEventListener('error', (event) => {
 }, true);
 
 document.addEventListener('change', (event) => {
+  if(event.target.id==='progress-check-file') {
+    const file=event.target.files?.[0];
+    event.target.value='';
+    if(file)void checkProgressBackupFile(file);
+    return;
+  }
   if(event.target.id==='progress-backup-file') {
     const file=event.target.files?.[0];
     event.target.value=''; // Allow selecting the same file after a failed attempt.
