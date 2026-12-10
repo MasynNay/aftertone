@@ -339,19 +339,40 @@ function writeAndVerify(storage,key,value) {
     throw new Error('Browser storage did not retain the requested value.');
 }
 
-/** All-or-rollback localStorage transaction. Browser reload hydrates new data. */
-export function restoreProgressBackup(storage,text) {
-  const {writes,summary}=inspectProgressBackup(text);
-  // Snapshot before any mutation, so a failed storage read cannot replace data.
-  const previous=writes.map(([key])=>[key,storage.getItem(key)]);
+/** Exact raw values for the keys this validated plan would replace.
+ * Keep these only in memory, never include them in the confirmation text. */
+export function snapshotProgressForRestore(storage,plan) {
+  if(!Array.isArray(plan?.writes))throw new Error('Validated restore plan required.');
+  return plan.writes.map(([key])=>[key,storage.getItem(key)]);
+}
+function matchesProgressSnapshot(storage,snapshot) {
+  return snapshot.every(([key,value])=>storage.getItem(key)===value);
+}
+/** Best-effort all-or-rollback localStorage transaction. Browser storage
+ * has no cross-tab transaction primitive; verify the full profile rather
+ * than claiming that a successful individual write guarantees durability. */
+export function restoreProgressBackup(storage,text,{expectedSnapshot=null}={}) {
+  const plan=inspectProgressBackup(text);
+  const {writes,summary}=plan;
+  // Snapshot before mutation; a failed read or stale confirmation writes nothing.
+  const previous=snapshotProgressForRestore(storage,plan);
+  if(expectedSnapshot!==null&&(!Array.isArray(expectedSnapshot)||
+      expectedSnapshot.length!==previous.length||
+      previous.some(([key,value],i)=>expectedSnapshot[i]?.[0]!==key||expectedSnapshot[i]?.[1]!==value)))
+    throw new Error('Saved progress changed while confirming this restore. Nothing was changed. Review the backup again.');
   try {
     for(const [key,value] of writes) writeAndVerify(storage,key,value);
+    if(!matchesProgressSnapshot(storage,writes))
+      throw new Error('Browser storage did not retain the complete backup.');
   }catch {
-    let rolledBack=true;
-    for(const [key,value] of previous.reverse()) {
-      try {writeAndVerify(storage,key,value);}
-      catch {rolledBack=false;}
+    // Restore only keys that differ. A storage quota failure must not make an
+    // untouched key look like a failed rollback merely because rewriting it fails.
+    for(const [key,value] of [...previous].reverse()) {
+      try {if(storage.getItem(key)!==value)writeAndVerify(storage,key,value);}
+      catch {/* Verify the entire original snapshot below, including untouched keys. */}
     }
+    let rolledBack=false;
+    try {rolledBack=matchesProgressSnapshot(storage,previous);}catch{/* Unverifiable is incomplete. */}
     throw new Error(rolledBack
       ? 'Browser storage rejected the backup. Your previous data was restored.'
       : 'Browser storage failed and rollback was incomplete. Check your saved data before continuing.');
