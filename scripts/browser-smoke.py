@@ -713,6 +713,45 @@ def check_backup_restore_cross_browser(browser, base):
             'aftertone:optional-playlist:v1','aftertone:lyric-offsets:v1',
         ]
         before=page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))", keys)
+        # A separate read-only file picker must not confirm, reload, or write.
+        check_dialogs=[]
+        def record_check_dialog(dialog):
+            check_dialogs.append(dialog.message)
+            dialog.dismiss()
+        page.on("dialog",record_check_dialog)
+        try:
+            review=json.loads(json.dumps(backup))
+            review["session"]["savedTracks"][0]["title"]="Different Fixture Title"
+            review["artists"]=[]
+            check_button=page.locator('[data-action="check-progress"]')
+            check_button.focus()
+            page.locator("#progress-check-file").set_input_files({
+                "name":"check-only.json","mimeType":"application/json",
+                "buffer":json.dumps(review).encode("utf-8"),
+            })
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'nothing was restored or uploaded')""",timeout=TIMEOUT)
+            report=page.locator("#progress-backup-status").inner_text()
+            require("Valid AFTERTONE backup" in report and
+                    "Saved songs: 1 → 1 (0)" in report and
+                    "Retained favorites changing title or artist: 1" in report and
+                    "Favorite artists: 1 → 0 (-1)" in report,
+                    "Read-only review failed to disclose replacement and count warnings")
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Check Backup unexpectedly wrote local storage")
+            require(page.evaluate("document.activeElement?.dataset?.action==='check-progress'"),
+                    "Check Backup did not return keyboard focus")
+            page.locator("#progress-check-file").set_input_files({
+                "name":"check-only.json","mimeType":"application/json",
+                "buffer":b"{",
+            })
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'not valid JSON')""",timeout=TIMEOUT)
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Invalid read-only backup review changed progress")
+            require(not check_dialogs,"Read-only backup review opened a restore dialog")
+        finally:
+            page.remove_listener("dialog",record_check_dialog)
         malformed=dict(backup)
         malformed["version"]=999
         page.locator("#progress-backup-file").set_input_files({
