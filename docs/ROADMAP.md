@@ -1,3 +1,19 @@
+## Backup Confidence Check — December 10, 2026
+
+- Previous exact integrated head `6a0dc98` passed [48646738623](https://github.com/MasynNay/aftertone/actions/runs/48646738623): Node/build, Chromium, Firefox and screenshots; deployment skipped.
+- Collection now offers **Check Backup** separately from Restore Backup. It validates a user-selected JSON file locally, summarizes saved songs, decisions, tournaments, playlists and other supported records, reports missing metadata and legacy coverage, and compares current counts and identity-level changes. A damaged current profile is reported as unavailable rather than empty. The check never restores, uploads, opens a confirmation, or calls a provider. Restore still requires a separate explicit action and fresh validation. Added three Node regressions and actual Chromium/Firefox file-picker scenarios for count/identity warnings, unchanged storage, invalid-file retry and focus. Fresh exact-head CI required; physical-device testing pending.
+- Next larger product ideas, planned after release stabilization:
+
+| Concept | Differentiator and first acceptance slice |
+| --- | --- |
+| Discovery Atlas: artist bridges | Explain connections using actual saved artists and genre overlap; bounded local graph, equivalent accessible table, no invented similarity. |
+| Blind Listening Passport | Optional local challenges across diverse known genres and eras, with evidence coverage and reversible choices; no forced autoplay or rewards based on invented listening time. |
+| Duels Replay Studio | Scrub actual match decisions and bracket advancement, compare real tournament snapshots, accessible list alternative; no fabricated or replayed audio. |
+| Collection Rescue Guide | Explicit backup-first, read-only diagnosis of missing or ambiguous data, followed by user-approved recovery through existing controls. |
+| Personal listening yearbook | On-demand retained-decision recap with clearly stated coverage, opt-in metadata-only export; no telemetry, invented duration or mandatory accounts. |
+
+Do not expand public provider access without applicable permissions. The current release candidate remains the priority; these are proposed follow-up milestones, not shipped capabilities.
+
 ## Backup identity integrity — December 10, 2026
 
 - Previous exact integrated head `ad39709` passed [48452035987](https://github.com/MasynNay/aftertone/actions/runs/48452035987): Node/build, Chromium, Firefox and screenshot artifact; deployment skipped.
