@@ -1,3 +1,7 @@
+## December 11 — navigation CI repair
+
+- Exact head `f1d7d41` failed [48718703206](https://github.com/MasynNay/aftertone/actions/runs/48718703206): 620/621 Node tests passed; browser steps skipped. The navigation test expected an inline reduced-motion query after navigation was changed to use the centralized immediate-scroll helper. Updated the assertion to require immediate navigation and retain the helper's reduced-motion check in `1210219`. No runtime change. Fresh exact-head CI required; prior Firefox mission focus failure is not yet verified resolved. No deployment or live-provider testing.
+
 ## December 9 — backup protection checkpoint
 
 - Prior exact #131 head `8d75392d9420cedb781f0b9139523a19a0390207` passed [48367711257](https://github.com/MasynNay/aftertone/actions/runs/48367711257) (Node/build, Chromium, Firefox; deploy skipped).
