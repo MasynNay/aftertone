@@ -40,3 +40,7 @@ Exact head `8d75392` passed [48367711257](https://github.com/MasynNay/aftertone/
 ## Backup confidence review (December 10)
 
 Exact head `6a0dc98` passed [48646738623](https://github.com/MasynNay/aftertone/actions/runs/48646738623), including duplicate identity and vote-loss regressions. Deployment skipped. New Check Backup is read-only, separate from Restore Backup; verify valid/invalid/legacy files, comparison warnings, current damaged-profile disclosure, no dialog, no storage mutation, no provider traffic, focus return and narrow viewport wrapping. Three Node regressions and shared Chromium/Firefox browser scenarios added. Fresh exact-head CI and physical-device acceptance required. No claim of cross-tab atomicity or provider authorization.
+
+## Navigation and backup lifecycle (December 10)
+
+Exact head `4ade8d3` failed [48664648123](https://github.com/MasynNay/aftertone/actions/runs/48664648123) at Firefox mission return focus after 619/619 Node tests, static build, Chromium and Firefox backup checks passed. New changes make view navigation/mission jumps immediate and mission selection idempotent, and invalidate delayed backup operations across navigation. Require fresh exact-head CI including the original mission pointer return, repeated keyboard selection, delayed check/restore reads, unchanged storage and recovery focus. Physical-device testing and authorized live-provider checks remain pending; do not deploy on partial success.
