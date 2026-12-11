@@ -1,3 +1,12 @@
+## Release stabilization: navigation and backup lifecycle — December 10, 2026
+
+- Exact head `4ade8d3`: [48664648123](https://github.com/MasynNay/aftertone/actions/runs/48664648123) passed all 619 Node tests, static build, Chromium and Firefox backup checks; Firefox failed a later Discovery Missions return-to-discovery focus test. Deployment skipped. Do not mark this head verified.
+- Candidate follow-up: make view navigation and focused mission heading jumps immediate rather than competing smooth scrolls; selecting an already-selected mission is idempotent, with explicit No goal/Clear goal actions. Retain the failing pointer-navigation regression and add repeat keyboard activation and explicit destination assertions. Root cause is a hypothesis until fresh browser CI confirms behavior.
+- Protect the asynchronous Check/Restore Backup lifecycle: invalidate pending file reads when leaving Collection, including leave-and-return; never open a stale restore confirmation, write storage or surface an abandoned report. Shared busy controls and status survive same-view redraws, and focus returns only within the original active context. Added browser scenarios for delayed reads, both file pickers and unchanged storage, plus source-level regressions. Fresh exact-head CI required.
+- Next product roadmap (post-release, proposed only): **Discovery Atlas evidence explorer** (artist/genre paths with inspectable retained decisions and an accessible list); **Listening Passport route builder** (optional sequences of existing missions with local evidence and no mandatory daily streaks); **Duels replay comparison** (compare actual saved tournament snapshots and explain changed outcomes); **Recovery sandbox** (simulate restore comparisons against a selected local file without writes or network requests); **Session continuity audit** (test asynchronous navigation, background updates, modal focus and multiple viewport/input methods, including physical iOS and Android). Prioritize verified release readiness over additional feature accumulation.
+
+Provider authorization, physical device testing and final release review remain outstanding. No production deployment.
+
 ## Backup Confidence Check — December 10, 2026
 
 - Previous exact integrated head `6a0dc98` passed [48646738623](https://github.com/MasynNay/aftertone/actions/runs/48646738623): Node/build, Chromium, Firefox and screenshots; deployment skipped.
