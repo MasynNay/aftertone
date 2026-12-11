@@ -40,7 +40,7 @@ test('Taste Map navigation has unique, focusable targets and every dated trail h
   const state={...createInitialState(),history:[{id:'deezer:1',action:'like',route:'balanced',at:Date.UTC(2026,0,1)}]};
   const markup=createViews({state,catalog:[],current:null,allGenres:['all'],challengeIds:[],challengeResponses:[],journalDate:'2026-01-01',journalPath:'balanced'}).renderTaste();
   assert.match(markup,/aria-labelledby="taste-nav-heading"/);
-  assert.equal(TASTE_SECTIONS.length,8);
+  assert.equal(TASTE_SECTIONS.length,9);
   for(const [id] of TASTE_SECTIONS){
     assert.equal(markup.split('id="'+id+'"').length-1,1);
     assert.match(markup,new RegExp('data-target="'+id+'" aria-controls="'+id+'"'));
@@ -50,5 +50,5 @@ test('Taste Map navigation has unique, focusable targets and every dated trail h
   assert.match(markup,/data-action="trail-journal" data-path="balanced" data-date="2026-01-01"/);
   assert.match(markup,/Date filter: 2026-01-01 UTC/);
   assert.match(markup,/data-action="journal-date-clear"/);
-  assert.equal((markup.match(/data-target="taste-nav-heading"/g)||[]).length,7);
+  assert.equal((markup.match(/data-target="taste-nav-heading"/g)||[]).length,8);
 });
