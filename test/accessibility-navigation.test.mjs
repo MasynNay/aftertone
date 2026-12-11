@@ -136,10 +136,10 @@ test('Keep, Pass and Undo restore focus after replacing the decision controls',(
 test('backup restoration never strands focus on a hidden picker or silently loses feedback',()=>{
   assert.match(main,/function announceProgressBackup\(message\) \{/);
   assert.match(main,/let progressRestoreBusy=false/);
-  assert.match(main,/if \(progressRestoreBusy\) return/);
-  assert.match(main,/if \(restoreButton\) restoreButton\.disabled=true/);
+  assert.match(main,/if \(progressRestoreBusy\|\|view!=='collection'\) return/);
+  assert.match(main,/if\(button\)button\.disabled=progressRestoreBusy/);
   assert.match(main,/Restore canceled\. Your existing progress was not changed/);
-  assert.match(main,/if \(view==='collection'\) action\.focus\(\{preventScroll:true\}\)/);
+  assert.match(main,/if\(action&&view==='collection'&&epoch===progressBackupEpoch&&[\s\S]*?action\.focus\(\{preventScroll:true\}\)/);
 });
 
 
