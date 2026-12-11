@@ -1,3 +1,9 @@
+## December 11 release focus correction
+
+- Exact head `b0fb641` passed 621/621 Node tests and static build in [48842660312](https://github.com/MasynNay/aftertone/actions/runs/48842660312), but Chromium stopped at the invalid restore focus assertion before Firefox. The prior test navigated away and back, leaving focus on the named main landmark; the backup completion only handled body/action focus.
+- Shared focus recovery now recognizes neutral landmarks, the corresponding picker and the original action, guards against stale Collection visits and modals, and does not displace another active control. Existing failure assertion retained; real native file chooser and deliberate focus-change scenarios added. Fresh exact-head CI required.
+- Separate feature development: pursue Discovery Atlas as an isolated, local-only evidence view after release fixes, not as another change in the integrated release candidate. Use actual retained Keep/Pass choices, honest metadata coverage, accessible evidence and bounded results. Later extensions: genre-to-artist trails, date-window comparison, local saved-artist exploration drafts, and a privacy-preserving export of aggregate evidence. No invented artist similarity or audio rights claims.
+
 ## Release stabilization: navigation and backup lifecycle — December 10, 2026
 
 - Exact head `4ade8d3`: [48664648123](https://github.com/MasynNay/aftertone/actions/runs/48664648123) passed all 619 Node tests, static build, Chromium and Firefox backup checks; Firefox failed a later Discovery Missions return-to-discovery focus test. Deployment skipped. Do not mark this head verified.
