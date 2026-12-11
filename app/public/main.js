@@ -2636,6 +2636,18 @@ function syncProgressBackupControls() {
     if(button)button.disabled=progressRestoreBusy;
   }
 }
+// A native picker can leave focus on body, the main landmark, or the
+// hidden input. Return to the visible action only within the original
+// Collection visit and never displace another deliberately focused control.
+function restoreBackupFocus(actionName,pickerId,epoch) {
+  if(view!=='collection'||epoch!==progressBackupEpoch||modal)return;
+  const action=main.querySelector('[data-action="'+actionName+'"]');
+  const active=document.activeElement;
+  const stranded=!active||active===document.body||active===document.documentElement||
+    active===main||active.id===pickerId||active===action;
+  if(action&&!action.disabled&&stranded&&!action.closest('[hidden], [inert]'))
+    action.focus({preventScroll:true});
+}
 function announceProgressBackup(message) {
   if(view!=='collection')return;
   progressBackupMessage=message;
@@ -2683,11 +2695,7 @@ async function checkProgressBackupFile(file) {
   }finally {
     progressRestoreBusy=false;
     syncProgressBackupControls();
-    const action=$('[data-action="check-progress"]');
-    if(action&&view==='collection'&&epoch===progressBackupEpoch){
-      if(document.activeElement===document.body||document.activeElement===action)
-        action.focus({preventScroll:true});
-    }
+    restoreBackupFocus('check-progress','progress-check-file',epoch);
   }
 }
 async function importProgressBackupFile(file) {
@@ -2757,10 +2765,7 @@ async function importProgressBackupFile(file) {
     syncProgressBackupControls();
     // The file picker itself is hidden. Return keyboard focus to a real
     // visible button after cancel, validation failure or confirmation.
-    const action=$('[data-action="restore-progress"]');
-    if(action&&view==='collection'&&epoch===progressBackupEpoch&&
-       (document.activeElement===document.body||document.activeElement===action))
-      action.focus({preventScroll:true});
+    restoreBackupFocus('restore-progress','progress-backup-file',epoch);
   }
 }
 
