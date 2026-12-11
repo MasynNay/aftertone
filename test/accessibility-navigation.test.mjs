@@ -26,7 +26,9 @@ test('app navigation exposes the current view and moves keyboard focus to its co
   assert.ok(go);
   assert.match(go,/render\(\);[\s\S]*main\.focus\(\{preventScroll:true\}\)/);
   assert.match(go,/main\.focus\(\{preventScroll:true\}\)/);
-  assert.match(go,/prefers-reduced-motion: reduce/);
+  // Navigation must finish immediately so focus and scroll do not race.
+  assert.match(go,/window\.scrollTo\(\{ top: 0, behavior: motionSafeScroll\(true\) \}\)/);
+  assert.match(main,/function motionSafeScroll\([^)]*\)[\s\S]*?prefers-reduced-motion: reduce/);
 });
 test('modal focus stays inside and returns to the original opener on close',()=>{
   assert.match(main,/let modalReturnFocus = null/);
