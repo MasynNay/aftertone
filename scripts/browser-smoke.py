@@ -816,6 +816,55 @@ def check_backup_restore_cross_browser(browser, base):
             "(keys) => keys.map(k => localStorage.getItem(k))", keys)
         require(after_invalid==before,
                 "Invalid backup changed saved data before user confirmation")
+        # Exercise the real visible picker action and its native chooser, not
+        # only direct test injection into the hidden file input.
+        with page.expect_file_chooser(timeout=TIMEOUT) as chosen:
+            page.locator('[data-action="restore-progress"]').click()
+        chosen.value.set_files({
+            "name":"invalid-native-picker.json","mimeType":"application/json",
+            "buffer":b"{",
+        })
+        page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+            'not valid JSON') && document.activeElement?.dataset?.action==='restore-progress'""",
+            timeout=TIMEOUT)
+        require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                "Native invalid picker changed saved progress")
+        # While a check is pending, deliberate focus on a different control
+        # must survive completion; stale landmark focus is not the same case.
+        page.evaluate("""() => {
+            window.__backupOriginalText=File.prototype.text;
+            File.prototype.text=function(){
+                const file=this;
+                return new Promise(resolve=>{
+                    window.__releaseBackupRead=()=>resolve(window.__backupOriginalText.call(file));
+                });
+            };
+        }""")
+        try:
+            with page.expect_file_chooser(timeout=TIMEOUT) as chosen:
+                page.locator('[data-action="check-progress"]').click()
+            chosen.value.set_files({
+                "name":"focus-check.json","mimeType":"application/json",
+                "buffer":json.dumps(backup).encode("utf-8"),
+            })
+            page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
+            page.locator('#collection-search').focus()
+            page.evaluate("window.__releaseBackupRead()")
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'nothing was restored or uploaded') && !document.querySelector('[data-action="check-progress"]').disabled""",
+                timeout=TIMEOUT)
+            require(page.evaluate("document.activeElement?.id==='collection-search'"),
+                    "Completed backup check stole deliberate search focus")
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Read-only check modified storage")
+        finally:
+            page.evaluate("""() => {
+                File.prototype.text=window.__backupOriginalText;
+                delete window.__backupOriginalText;
+                delete window.__releaseBackupRead;
+            }""")
+        # Subsequent restore tests model a user initiating the visible action.
+        page.locator('[data-action="restore-progress"]').focus()
         # Same totals, different identities: a count-only preview would hide
         # the existing song and playlist entry being replaced.
         swapped=json.loads(json.dumps(backup))
