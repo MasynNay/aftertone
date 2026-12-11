@@ -848,13 +848,13 @@ def check_backup_restore_cross_browser(browser, base):
                 "buffer":json.dumps(backup).encode("utf-8"),
             })
             page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
-            page.locator('#collection-search').focus()
+            page.locator('#main-nav [data-view="taste"]').focus()
             page.evaluate("window.__releaseBackupRead()")
             page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
                 'nothing was restored or uploaded') && !document.querySelector('[data-action="check-progress"]').disabled""",
                 timeout=TIMEOUT)
-            require(page.evaluate("document.activeElement?.id==='collection-search'"),
-                    "Completed backup check stole deliberate search focus")
+            require(page.evaluate("document.activeElement?.dataset?.view==='taste'"),
+                    "Completed backup check stole deliberate navigation-control focus")
             require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
                     "Read-only check modified storage")
         finally:
