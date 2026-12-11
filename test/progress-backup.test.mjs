@@ -554,3 +554,20 @@ test('collection offers a distinct read-only file picker and accessible status',
   assert.match(review,/reviewProgressBackup\(localStorage,content\)/);
   assert.doesNotMatch(review,/window\.confirm|restoreProgressBackup\(|\.reload\(|\.setItem\(|\.removeItem\(/);
 });
+
+test('backup file reads are invalidated by navigation and same-view redraws preserve feedback and busy controls',()=>{
+  const code=readFileSync(new URL('../app/public/main.js',import.meta.url),'utf8');
+  const nav=code.slice(code.indexOf('function goTo('),code.indexOf('function render()'));
+  assert.match(nav,/if\(view==='collection'\)\{progressBackupEpoch\+\+;progressBackupMessage='';\}/);
+  assert.match(code,/main\.innerHTML = pages\.renderCollection\(\);\s*syncProgressBackupControls\(\);/);
+  assert.match(code,/status\.hidden=!progressBackupMessage;status\.textContent=progressBackupMessage/);
+  assert.match(code,/for\(const action of \['backup-progress','check-progress','restore-progress'\]\)/);
+  for(const name of ['checkProgressBackupFile','importProgressBackupFile']){
+    const start=code.indexOf('async function '+name+'(file)');
+    const end=code.indexOf('\n}',start);
+    const body=code.slice(start,end);
+    assert.match(body,/const epoch=progressBackupEpoch/);
+    assert.match(body,/const content=await file\.text\(\);\s*if\(view!=='collection'\|\|epoch!==progressBackupEpoch\)return;/);
+    assert.match(body,/finally \{\s*progressRestoreBusy=false;\s*syncProgressBackupControls\(\);/);
+  }
+});
