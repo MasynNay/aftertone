@@ -752,6 +752,52 @@ def check_backup_restore_cross_browser(browser, base):
             require(not check_dialogs,"Read-only backup review opened a restore dialog")
         finally:
             page.remove_listener("dialog",record_check_dialog)
+        # A pending read must not open a destructive restore dialog after
+        # navigating away and returning. Resolve it explicitly, not by sleep.
+        stale_dialogs=[]
+        def record_stale_dialog(dialog):
+            stale_dialogs.append(dialog.message)
+            dialog.dismiss()
+        page.on("dialog",record_stale_dialog)
+        try:
+            page.evaluate("""() => {
+                window.__backupOriginalText=File.prototype.text;
+                File.prototype.text=function(){
+                    const file=this;
+                    return new Promise(resolve=>{
+                        window.__releaseBackupRead=()=>resolve(window.__backupOriginalText.call(file));
+                    });
+                };
+            }""")
+            for picker in ["#progress-backup-file","#progress-check-file"]:
+                page.locator(picker).set_input_files({
+                    "name":"pending-backup.json","mimeType":"application/json",
+                    "buffer":json.dumps(backup).encode("utf-8"),
+                })
+                page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
+                page.locator('#main-nav [data-view="taste"]').click()
+                page.locator('#main-nav [data-view="collection"]').click()
+                require(page.locator('[data-action="restore-progress"]').is_disabled(),
+                        "Backup operation unlocked while a stale file read was still pending")
+                page.evaluate("""() => {
+                    const release=window.__releaseBackupRead;
+                    delete window.__releaseBackupRead;
+                    release();
+                }""")
+                page.wait_for_function("""() => !document.querySelector(
+                    '[data-action="restore-progress"]')?.disabled""",timeout=TIMEOUT)
+                require(not page.locator('#progress-backup-status').is_visible(),
+                        "Stale backup feedback appeared after leaving Collection")
+                require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                        "Stale backup operation changed storage")
+            require(not stale_dialogs,"Stale restore opened a confirmation after navigation")
+        finally:
+            page.evaluate("""() => {
+                File.prototype.text=window.__backupOriginalText;
+                delete window.__backupOriginalText;
+                delete window.__releaseBackupRead;
+            }""")
+            page.remove_listener("dialog",record_stale_dialog)
         malformed=dict(backup)
         malformed["version"]=999
         page.locator("#progress-backup-file").set_input_files({
