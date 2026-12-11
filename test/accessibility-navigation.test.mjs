@@ -71,7 +71,7 @@ test('discovery paths keep their focused option instead of jumping to Play',()=>
   assert.match(render,/focusedOldControl\?\.matches\?\.\('\.discovery-paths \.path-option\[data-path\]'\)/);
   assert.match(render,/\['familiar','balanced','explore'\]\.includes\(focusedOldControl\.dataset\.path\)/);
   assert.match(render,/replacement\.focus\(\{preventScroll:true\}\)/);
-  const change=main.slice(main.indexOf('function changeDiscoveryPath('),main.indexOf('function motionSafeScroll()'));
+  const change=main.slice(main.indexOf('function changeDiscoveryPath('),main.indexOf('function motionSafeScroll('));
   assert.doesNotMatch(change,/focusDiscoveryRecovery\(\)|main\.focus\(\{preventScroll:true\}\)/);
   assert.match(change,/void loadMore\(state\.genre,false,true\)/);
   assert.match(change,/stopContinuous\(\)/);
@@ -107,10 +107,10 @@ test('phone music controls expose touch-friendly sizes without hiding six naviga
 });
 
 test('scripted scroll targets obey the user reduced-motion preference',()=>{
-  assert.match(main,/function motionSafeScroll\(\) \{\s*return matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth';/);
+  assert.match(main,/function motionSafeScroll\(immediate=false\) \{[\s\S]*?return immediate\?'instant':matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth';/);
   const scriptedScrolls=main.split('\n').filter(line=>line.includes('scrollIntoView('));
   assert.ok(scriptedScrolls.length>=6,'Expected all original and new navigation scroll targets');
-  for(const line of scriptedScrolls)assert.match(line,/scrollIntoView\(\{behavior:motionSafeScroll\(\)/,line);
+  for(const line of scriptedScrolls)assert.match(line,/scrollIntoView\(\{behavior:motionSafeScroll\((?:true)?\)/,line);
   assert.match(main,/target\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
   assert.match(main,/\$\('#journal-page-status'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
   assert.match(main,/\$\('#achievement-heading'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
@@ -245,4 +245,11 @@ test('artist draft navigation suppresses both top-up and preview prewarm during 
   assert.match(go,/!deferTopUp\)maybeTopUp\(\)/);
   assert.match(main,/current && !deferDiscoveryPrewarm\) prewarm\(current\)/);
   assert.match(main,/goTo\('discover',\{deferTopUp:true\}\)/);
+});
+
+test('mission navigation uses immediate scroll and explicit clear rather than toggling on repeated selection',()=>{
+  assert.match(main,/window\.scrollTo\(\{ top: 0, behavior: motionSafeScroll\(true\) \}\)/);
+  assert.match(main,/\$\('#missions-heading'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(true\)/);
+  assert.match(main,/activeMission=value==='none'\?'':value;/);
+  assert.doesNotMatch(main,/activeMission===value\?'':value/);
 });
