@@ -141,7 +141,13 @@ test('backup restoration never strands focus on a hidden picker or silently lose
   assert.match(main,/if \(progressRestoreBusy\|\|view!=='collection'\) return/);
   assert.match(main,/if\(button\)button\.disabled=progressRestoreBusy/);
   assert.match(main,/Restore canceled\. Your existing progress was not changed/);
-  assert.match(main,/if\(action&&view==='collection'&&epoch===progressBackupEpoch&&[\s\S]*?action\.focus\(\{preventScroll:true\}\)/);
+  const focus=main.slice(main.indexOf('function restoreBackupFocus('),main.indexOf('function announceProgressBackup('));
+  assert.match(focus,/if\(view!=='collection'\|\|epoch!==progressBackupEpoch\|\|modal\)return/);
+  assert.match(focus,/active===main\|\|active\.id===pickerId\|\|active===action/);
+  assert.match(focus,/if\(action&&!action\.disabled&&stranded&&!action\.closest\('\[hidden\], \[inert\]'\)\)/);
+  assert.match(focus,/action\.focus\(\{preventScroll:true\}\)/);
+  assert.match(main,/restoreBackupFocus\('check-progress','progress-check-file',epoch\)/);
+  assert.match(main,/restoreBackupFocus\('restore-progress','progress-backup-file',epoch\)/);
 });
 
 
