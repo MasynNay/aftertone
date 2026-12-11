@@ -5,9 +5,10 @@ import { createInitialState, computeTaste, selectNext, recordChoice, removeFavor
 import { makeRecognitionQuiz } from '/src/quiz.mjs';
 import {loadQuizStats,saveQuizStats,nextQuizStats} from '/src/quiz-progress.mjs';
 import { loadState, saveState } from '/src/persistence.mjs';
-import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, restoreProgressBackup } from '/src/progress-backup.mjs';
+import { BACKUP_MAX_BYTES, createProgressBackup, inspectProgressBackup, compareProgressSummaries, compareProgressContents, snapshotProgressForRestore, restoreProgressBackup, reviewProgressBackup } from '/src/progress-backup.mjs';
 import { encodeChallenge, decodeChallenge, isPublicDeezerChallengeId } from '/src/challenge.mjs';
-import { createViews } from './views.js';
+import { createViews,TASTE_SECTIONS } from './views.js';
+import {createCatalogIndex,createSavedEligibilityCache} from '/src/catalog-index.mjs';
 import { html, urlSafe, tag, setTextIfChanged } from './view-utils.js';
 import { THEMES, THEME_IDS } from '/src/themes.mjs';
 import { matchesLanguage, likelyMusicRecording } from '/src/recording-quality.mjs';
@@ -31,16 +32,21 @@ import { renderDuels } from './duels-view.js';
 import { pickThemedEntries, tournamentAvailability, tournamentTheme, isMysteryTournament, tournamentStatusLabel } from '/src/tournament-themes.mjs';
 import { normalizeVolume, updateVolumeSetting, toggleMuteSetting } from '/src/volume.mjs';
 import { csvRows } from '/src/csv.mjs';
+import {PREVIEW_LIMITS,previewBudget,completeBudgetPreview,budgetLabel} from '/src/discovery/preview-budget.mjs';
+import {createSessionRecap,noteRecapEvent,reconcileRecapChoices,sessionRecapCounts} from '/src/discovery/session-recap.mjs';
 import {PROFILE_DIMENSIONS,PROFILE_DIRECTIONS} from '/src/discovery-profile.mjs';
 import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
+import {MISSION_IDS,MISSION_PERIODS} from '/src/discovery-missions.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
+import {rediscoveryPlans} from '/src/rediscovery.mjs';
+import {savedArtistSearchDraft} from '/src/saved-artist-search.mjs';
 import {editPersonalPlaylist,personalPlaylists,playlistBulkPlan,personalPlaylistCsv} from '/src/personal-playlists.mjs';
 import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
-import {JOURNAL_FILTERS,JOURNAL_PATHS} from '/src/listening-journal.mjs';
+import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
 const main = document.querySelector('#main-content');
 const modalRoot = document.querySelector('#modal-root');
@@ -124,7 +130,9 @@ let searchQuery = '';
 let searchDraft = '';
 let lastModeSwitchTrackId = null; // Never show the same exact song as a new path's first suggestion.
 const SOURCE_LABEL = { deezer:'Deezer · 22-second swipe previews', featured:'Official video starter · no key', charts: 'Global Listening Charts + YouTube', mix: 'Independent audio sources', audius: 'Audius', jamendo: 'Jamendo', commons: 'Wikimedia Commons', jellyfin: 'My Jellyfin library', 'library-hits':'Popular songs · ad-free from my library', youtube: 'YouTube (video, may have ads)' };
-const catalogIds = new Set();
+const catalogIndex=createCatalogIndex();
+const catalogIds=catalogIndex; // Shared identity membership and O(1) lookup.
+const cachedChallengeEligibility=createSavedEligibilityCache(catalogIndex,track=>track.source==='deezer'&&isPublicDeezerChallengeId(track.id));
 // Tracks retrieved during ordinary discovery are a LAST RESORT when a path
 // has already tried its own fetch and is out of playable results. Manual
 // searches never enter this shared pool (and end on a path switch).
@@ -158,6 +166,7 @@ let quizSession = null;
 let quizStats = loadQuizStats(localStorage);
 let current = null;
 let renderedListeningTrackId = null; // private: never expose blind-mode identity in card HTML
+let deferDiscoveryPrewarm=false; // Only during navigation to an editable artist draft.
 // Per-timeupdate progress may change, but hundreds of Collection buttons do
 // not. Resync controls only on playback changes or a full view rebuild.
 let previewButtonStateKey = null;
@@ -178,6 +187,8 @@ let activeAudioId = null;
 let savedPlayback=null;
 let savedPlaybackRepeat=false;
 let continuousListening = false; // Starts only on a user-initiated Play in Discover.
+let listeningBudget=previewBudget(); // Counts completed autoplay clips, never votes.
+let sessionRecap=null; // Explicit opt-in; memory only, no playback or storage changes.
 let autoAdvanceEnabled=true; // Optional single-preview mode; session-only, default unchanged.
 const unvotedPreviews = new Set(); // Auto-advanced previews aren't falsely recorded as dislikes.
 let advancingPreview = false;
@@ -266,12 +277,12 @@ function updateLyricView() {
     const offset=lyricOffsetFor(current);
     const fullTime=(activeAudioId===current?.id ? Number(audio.currentTime)||0 : 0)+offset;
     const line=lyricLineAt(payload.lines,fullTime);
-    target.textContent=line?.text || '♪ Waiting for the next timed line';
+    setTextIfChanged(target,line?.text || '♪ Waiting for the next timed line');
     const slider=$('#lyrics-offset');
     const max=Math.max(0,(Number(current?.duration)||330)-previewLength);
-    if(slider) {slider.max=String(max); slider.value=String(offset);}
+    if(slider) {if(slider.max!==String(max))slider.max=String(max); if(slider.value!==String(offset))slider.value=String(offset);}
     const duration=$('#lyric-offset-value');
-    if(duration) duration.textContent=`${Math.floor(offset/60)}:${String(offset%60).padStart(2,'0')}`;
+    if(duration) setTextIfChanged(duration,`${Math.floor(offset/60)}:${String(offset%60).padStart(2,'0')}`);
   } else target.textContent=payload?.status==='loading' ? 'Finding timed lyrics…' : payload?.status==='rate-limited' ? 'Lyrics service is busy. Try another song later.' : payload?.status==='unavailable' ? 'No verified timed lyrics for this recording.' : 'Lyrics unavailable right now.';
 }
 
@@ -287,11 +298,13 @@ let collectionGenre = 'all'; // Browse-only facet; never persisted or included i
 let collectionMood = 'all';
 let collectionPage = 1; // Browsing position stays in this tab, not in backup data.
 let collectionRecoveryFlight=null,collectionRecoveryMessage='';
+let progressRestoreBusy=false,progressBackupMessage='',progressBackupEpoch=0;
 const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
+let missionPeriod='7',activeMission=''; // Optional tab-only goals, never persisted.
 let recapPeriod='all'; // Read-only recap date range.
-let journalFilter='all',journalPage=1,journalPath='all',journalQuery=''; // Read-only Taste Map browsing.
+let journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all'; // Read-only Taste Map browsing.
 // Undo for the most recent removal remains visible while this tab is open.
 let lastRemovedFavorite = null;
 let pointerStart = null;
@@ -320,7 +333,7 @@ function resetChallengeDraft() {
   try {clearChallengeDraft(sessionStorage);} catch {}
 }
 function syncChallengeDraft() {
-  const eligible=eligibleChallengeTracks(state.favorites,catalog);
+  const eligible=cachedChallengeEligibility(state.favorites);
   challengeDraftIds=challengeDraftCustomized
     ? reconcileChallengeDraft(challengeDraftIds,eligible)
     : defaultChallengeDraft(eligible);
@@ -333,7 +346,7 @@ let challengeLookupController = null;
 let challengeLookupSerial = 0;
 
 const $ = (selector, root = document) => root.querySelector(selector);
-const lookup = (id) => catalog.find((track) => track.id === id) ?? null;
+const lookup = (id) => catalogIndex.get(id);
 const persist = () => {
   const saved=saveState(localStorage,state);
   if(!saved) toast('Browser storage did not save your progress. Check site data permissions.');
@@ -352,6 +365,7 @@ function commitSessionChange(next) {
     savedPlayback=null;stopAudio();updatePlaybackView();
   }
   state=next;
+  sessionRecap=reconcileRecapChoices(sessionRecap,state.history);
   return true;
 }
 const currentTheme = () => THEMES.find((t) => t.id === state.theme) || THEMES[0];
@@ -364,12 +378,12 @@ function addToCatalog(tracks) {
     if (!track || !/^(commons|jamendo|audius|jellyfin|youtube|deezer):[\w-]+$/.test(track.id || '') || !track.title || !track.artist || !likelyMusicRecording({title:track.title, tags:track.tags, duration:track.duration})) continue;
     if (catalogIds.has(track.id)) {
       if (track.chartSource === 'ListenBrainz') {
-        const previouslyLoaded = catalog.find(item => item.id === track.id);
-        if (previouslyLoaded) Object.assign(previouslyLoaded, {title:track.title, artist:track.artist, artwork:track.artwork || previouslyLoaded.artwork,chartSource:track.chartSource});
+        const previouslyLoaded = catalogIndex.get(track.id);
+        if (previouslyLoaded) catalogIndex.update(track.id,{title:track.title, artist:track.artist, artwork:track.artwork || previouslyLoaded.artwork,chartSource:track.chartSource});
       }
       continue;
     }
-    catalogIds.add(track.id);
+    catalogIndex.add(track);
     catalog.push(track);
     added++;
   }
@@ -384,16 +398,19 @@ function getFeed(genre = state.genre) {
   });
   return feeds.get(key);
 }
-function matchesFeed(track, genre = state.genre) {
-  if (seedActive && !getFeed(genre).ids.has(track.id) && !discoveryIds.has(track.id)) return false;
-  if (seedActive && activeSeedProfile()?.seenTracks.has(trackIdentity(track.artist, track.title))) return false;
-  const sourceMatch = state.source === 'mix' || (['charts','featured','library-hits'].includes(state.source) ? getFeed(genre).ids.has(track.id) && track.source === (state.source === 'library-hits' ? 'jellyfin' : 'youtube') : track.source === state.source);
+function feedMatchContext(genre=state.genre){
+  return {feed:getFeed(genre),profile:seedActive?activeSeedProfile():null};
+}
+function matchesFeed(track, genre = state.genre, context=feedMatchContext(genre)) {
+  if (seedActive && !context.feed.ids.has(track.id) && !discoveryIds.has(track.id)) return false;
+  if (seedActive && context.profile?.seenTracks.has(trackIdentity(track.artist, track.title))) return false;
+  const sourceMatch = state.source === 'mix' || (['charts','featured','library-hits'].includes(state.source) ? context.feed.ids.has(track.id) && track.source === (state.source === 'library-hits' ? 'jellyfin' : 'youtube') : track.source === state.source);
   const genreMatch = genre === 'all' || track.genre === genre;
   // Crucial: every Deezer feed is scoped to its own fetched IDs; a previous
   // search never becomes part of the fresh recommendation pool.
   // Path switches reuse genuine non-search catalog results already fetched in
   // this browser session; manually searched titles never enter this shared pool.
-  const activeIds=getFeed(genre).ids;
+  const activeIds=context.feed.ids;
   const accepted=belongsToDiscoveryFeed(track.id,activeIds,discoveryIds,Boolean(searchQuery));
   const queryMatch=(state.source === 'deezer' || ['charts','featured','library-hits'].includes(state.source) || Boolean(searchQuery))
     ? accepted && track.source === (state.source === 'deezer' ? 'deezer' : track.source) : true;
@@ -407,12 +424,12 @@ function matchesFeed(track, genre = state.genre) {
 }
 function routeCandidates(genre=state.genre) {
   const heard=new Set(state.history.map(event=>event.id));
+  const context=feedMatchContext(genre);
   let available=catalog.filter(track=>!heard.has(track.id) && !unvotedPreviews.has(track.id) &&
-    !failedSources.has(track.id) && matchesFeed(track,genre));
+    !failedSources.has(track.id) && matchesFeed(track,genre,context));
   if(lastModeSwitchTrackId && available.some(track=>track.id!==lastModeSwitchTrackId))
     available=available.filter(track=>track.id!==lastModeSwitchTrackId);
-  const profile=seedActive ? activeSeedProfile() : null;
-  const feed=getFeed(genre);
+  const {profile,feed}=context;
   return selectRouteQueue({pool:available,feedIds:feed.ids,primed:feed.primed,loading:feed.loading,mode:state.discoveryMix,
     searching:Boolean(searchQuery),context:{history:state.history,
       seeds:(profile?.artists || []).map(x=>x.artist),related:seedRelated,position:sessionPosition}});
@@ -823,7 +840,10 @@ function skipUnavailablePreview() {
     // This preview truly failed; count it only as unavailable in this attempt.
     // Do not touch history, collection, taste signals, or the original share URL.
     challengeSkippedIds.add(current.id);
-  } else unvotedPreviews.add(current.id);
+  } else {
+    unvotedPreviews.add(current.id);
+    sessionRecap=noteRecapEvent(sessionRecap,'unavailable');
+  }
   continuousListening=false;
   stopAudio();
   chooseNext();
@@ -866,6 +886,7 @@ function revisitablePreview() {
 }
 function nextUnratedPreview(returnFocus=false) {
   if(view!=='discover'||modal||challengeIds.length||!current||animatingChoice)return;
+  sessionRecap=noteRecapEvent(sessionRecap,'next');
   rememberCurrentUnrated();
   unvotedPreviews.add(current.id);
   stopContinuous();
@@ -887,6 +908,16 @@ function revisitUnratedPreview(returnFocus=false) {
 }
 function completePreview() {
   if(animatingChoice||advancingPreview||!continuousListening||!current||view!=='discover'||modal||challengeIds.length)return;
+  listeningBudget=completeBudgetPreview(listeningBudget);
+  sessionRecap=noteRecapEvent(sessionRecap,'automatic');
+  if(listeningBudget.reached){
+    // Keep the final recording on screen so the listener can still rate it.
+    // Cancel the media generation before another ended/timeupdate can advance.
+    continuousListening=false;
+    stopAudio();updatePlaybackView();
+    toast('Preview limit reached. Your last song is ready to rate.');
+    return;
+  }
   rememberCurrentUnrated();
   advancePreview();
 }
@@ -932,7 +963,9 @@ async function togglePlayback(track, automatic = false) {
     // previews just THIS song. Do not immediately restart a continuous session
     // that the browser refused: otherwise a delayed old media event can skip
     // another unheard track before the user has a chance to listen.
+    const wasContinuous=continuousListening;
     continuousListening = !challengeIds.length && autoAdvanceEnabled && permissionBlockedTrackId !== track.id;
+    if(continuousListening&&!wasContinuous)listeningBudget=previewBudget(listeningBudget.limit);
   } else if (!automatic) continuousListening = false; // Collection playback is manual.
   const sameTrack = activeAudioId === track.id;
   if (!sameTrack) stopAudio();
@@ -1028,8 +1061,22 @@ async function togglePlayback(track, automatic = false) {
   }
 }
 
+let recapRenderPanel=null,recapRenderState=null;
+function updateSessionRecapView(){
+  const panel=$('#session-recap');
+  if(!panel){recapRenderPanel=null;recapRenderState=null;return;}
+  if(panel===recapRenderPanel&&sessionRecap===recapRenderState)return;
+  recapRenderPanel=panel;recapRenderState=sessionRecap;
+  const counts=sessionRecapCounts(sessionRecap);
+  const metrics=$('#session-recap-metrics'),reset=$('#session-recap-reset');
+  if(metrics)metrics.hidden=!sessionRecap;
+  if(reset)reset.hidden=!sessionRecap;
+  setTextIfChanged($('#session-recap-toggle'),sessionRecap?'Clear and stop recap':'Start recap');
+  for(const [key,value] of Object.entries(counts))setTextIfChanged($('#session-recap-'+key),String(value));
+}
 function updatePlaybackView() {
   updateSavedPlayback();
+  updateSessionRecapView();
   const mode=$('#preview-mode');
   if(mode) {
     const pressed=String(autoAdvanceEnabled);
@@ -1037,16 +1084,19 @@ function updatePlaybackView() {
     setTextIfChanged(mode,autoAdvanceEnabled?'Auto-advance: On':'Auto-advance: Off');
     setTextIfChanged($('#first-listen-playback-mode'),autoAdvanceEnabled?'Continuous listening begins after your first Play. You control the volume and can stop at any time.':'Single-preview mode waits for your decision. You control the volume and can stop at any time.');
   }
+  setTextIfChanged($('#preview-budget-status'),budgetLabel(listeningBudget));
+  const budgetSelect=$('#preview-budget');
+  if(budgetSelect&&budgetSelect.value!==String(listeningBudget.limit))budgetSelect.value=String(listeningBudget.limit);
   const stop = $('#stop-session');
   if (stop) stop.hidden = !continuousListening;
   const hint = $('#continuity-hint');
-  if (hint) hint.textContent = current?.id === permissionBlockedTrackId
+  if (hint) setTextIfChanged(hint,current?.id === permissionBlockedTrackId
     ? (permissionBlockedWasAutomatic
       ? 'Automatic playback blocked by your browser · Press Play to continue'
       : 'Browser blocked playback · Check media permissions, then press Play')
     : challengeIds.length
       ? 'Listen, then Keep or Pass. Failed clips can be skipped without a vote.'
-      : continuousListening ? '● Auto-playing · Stop to end' : autoAdvanceEnabled ? (activeAudioId===current?.id && !audio.paused ? 'Auto-advance enabled · starts on your next Play' : '▶ Play once for continuous listening') : 'Single preview · stays on this song until you decide';
+      : continuousListening ? '● Auto-playing · Stop to end' : autoAdvanceEnabled ? (activeAudioId===current?.id && !audio.paused ? 'Auto-advance enabled · starts on your next Play' : '▶ Play once for continuous listening') : 'Single preview · stays on this song until you decide');
   const button = $('#stage-play');
   if (button && current) {
     if (current.source === 'youtube') {
@@ -1062,16 +1112,17 @@ function updatePlaybackView() {
     }
     const playing = activeAudioId === current.id && !audio.paused;
     const loadingThisTrack=isLoadingAudio && activeAudioId===current.id;
-    button.textContent = loadingThisTrack ? '×' : playing ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label', loadingThisTrack ? 'Cancel loading preview' : playing ? 'Pause preview' : 'Play preview');
-    button.title = loadingThisTrack ? 'Cancel loading preview' : playing ? 'Pause preview' : 'Play preview';
+    setTextIfChanged(button,loadingThisTrack ? '×' : playing ? 'Ⅱ' : '▶');
+    const label=loadingThisTrack ? 'Cancel loading preview' : playing ? 'Pause preview' : 'Play preview';
+    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+    if(button.title!==label)button.title=label;
     $('#waveform')?.classList.toggle('playing', playing);
     $('#vinyl')?.classList.toggle('spin', playing);
     const seconds = activeAudioId === current.id ? Math.min(previewLength, audio.currentTime || 0) : 0;
     const fill = $('#audio-progress');
     const time = $('#audio-time');
     if (fill) fill.style.width = `${seconds / previewLength * 100}%`;
-    if (time) time.textContent = `0:${String(Math.floor(seconds)).padStart(2, '0')} / 0:${previewLength}`;
+    if (time) setTextIfChanged(time,`0:${String(Math.floor(seconds)).padStart(2, '0')} / 0:${previewLength}`);
     const status = $('#audio-status');
     setTextIfChanged(status, loadingThisTrack ? 'Finding the recording… Activate Cancel loading preview to stop' : playing ? (continuousListening ? 'Continuous listening · playing now' : 'Listening in progress') : permissionBlockedTrackId === current.id ? (permissionBlockedWasAutomatic ? 'Autoplay blocked — press Play to hear this song' : 'Browser blocked playback — check permissions and press Play again') : failedAudioId === current.id ? (failedAudioQuota ? 'Deezer requests limited — wait before retrying' : 'Stream unavailable — try another song or source') : 'Press play to sample this track');
   }
@@ -1339,8 +1390,10 @@ function changeDiscoveryPath(mode) {
 /** JavaScript-triggered scrolling must honor reduced-motion preferences too.
  * CSS media rules alone cannot override a JavaScript-requested smooth scroll.
  */
-function motionSafeScroll() {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+function motionSafeScroll(immediate=false) {
+  // Focused navigation must land synchronously; competing animated scrolls
+  // can move the next target during pointer activation (notably Firefox).
+  return immediate?'instant':matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 
 /** Keep the small-screen settings panel and its accessible toggle in sync.
@@ -1400,21 +1453,37 @@ window.addEventListener('resize', () => {
   if (document.body.classList.contains('mobile-filters-open') &&
       matchMedia('(min-width: 901px)').matches) setMobileFiltersOpen(false);
 });
-function goTo(nextView) {
+function focusMusicSearch(){
+  setMobileFiltersOpen(true);
+  sidebarFiltersCollapsed=false;
+  $('#sidebar-preferences')?.classList.remove('is-collapsed');
+  $('#sidebar-preferences [data-action="toggle-side-filters"]')?.setAttribute('aria-expanded','true');
+  const input=$('#music-search');
+  if(!input)return;
+  const body=$('#sidebar-filter-body');
+  if(body?.hidden)body.hidden=false;
+  input.scrollIntoView({behavior:motionSafeScroll(),block:'center'});
+  input.focus({preventScroll:true});
+}
+function goTo(nextView,{deferTopUp=false}={}) {
   setThemeMenuOpen(false);
   if (!['discover', 'collection', 'taste', 'challenges', 'quiz', 'duels'].includes(nextView)) return;
-  if(nextView!=='collection')cancelCollectionRecovery();
+  if(nextView!=='collection'){
+    cancelCollectionRecovery();
+    if(view==='collection'){progressBackupEpoch++;progressBackupMessage='';}
+  }
   if (modal) closeModal();
   stopContinuous();
   const previousView=view;
   if(previousView==='discover'&&nextView!=='discover')cancelStaleDiscovery(null);
   view = nextView;
   setMobileFiltersOpen(false);
-  render();
+  deferDiscoveryPrewarm=deferTopUp;
+  try {render();} finally {deferDiscoveryPrewarm=false;}
   // Moving focus to the named main landmark announces the destination once.
   main.focus({preventScroll:true});
-  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  if(nextView==='discover'&&previousView!=='discover'&&!challengeIds.length)maybeTopUp();
+  window.scrollTo({ top: 0, behavior: motionSafeScroll(true) });
+  if(nextView==='discover'&&previousView!=='discover'&&!challengeIds.length&&!deferTopUp)maybeTopUp();
 }
 
 function render() {
@@ -1433,6 +1502,16 @@ function render() {
   // Only restore an interactive player's focus if it is still the SAME song.
   // A navigation, deliberate new song or hidden control must not steal focus.
   const focusedOldControl=document.activeElement;
+  // These controls belong to the listening room, not to a particular song.
+  // Autoplay/catalog redraws must not strand focus when the card changes.
+  const discoveryAuxSelector=view==='discover'&&main.contains(focusedOldControl)
+    ? ['#session-recap-toggle','#session-recap-reset',
+       '.mission-context [data-action="open-missions"]',
+       '.mission-context [data-action="mission-dismiss"]'].find(selector=>focusedOldControl.matches?.(selector))
+    : null;
+  const dnaMethod=view==='taste'?main.querySelector('.dna-method'):null;
+  const dnaMethodOpen=Boolean(dnaMethod?.open);
+  const dnaMethodFocused=Boolean(dnaMethod?.querySelector('summary')===focusedOldControl);
   // Live provider updates rebuild sidebar HTML even when the mobile Filters
   // dialog is open. Keep focus on the same Done/expand control after redraw.
   const focusedMobileFilterAction=view==='discover' &&
@@ -1444,7 +1523,7 @@ function render() {
   const sameListeningTrack=view==='discover' && current &&
     Boolean(previousCard) && renderedListeningTrackId===String(current.id);
   const focusedListeningControl=sameListeningTrack && (
-    ['stage-play','preview-volume','lyrics-offset','preview-mode','next-unrated','previous-unrated'].includes(focusedOldControl.id) ||
+    ['stage-play','preview-volume','lyrics-offset','preview-mode','preview-budget','next-unrated','previous-unrated'].includes(focusedOldControl.id) ||
     focusedOldControl.matches?.('[data-action="lyrics-toggle"],[data-action="toggle-blind"]')
   ) ? (focusedOldControl.matches?.('[data-action="toggle-blind"]')
     ? 'blind-toggle' : (focusedOldControl.id || 'lyrics-toggle')) : null;
@@ -1484,13 +1563,13 @@ function render() {
   const eligibleForChallenge=syncChallengeDraft();
   // Favorites can change while browsing. Clamp the current results page so
   // removing/adding a track never leaves the visitor on an empty phantom page.
-  challengePage=challengeLibraryPage(eligibleForChallenge,challengeDraftIds,challengeFilterQuery,challengePage).page;
+  if(view==='challenges')challengePage=challengeLibraryPage(eligibleForChallenge,challengeDraftIds,challengeFilterQuery,challengePage).page;
   updateChrome();
   const activeFeed=view==='discover'?getFeed():null;
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
-  const pages = createViews({ state, catalog, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,recapPeriod,removedFavorite: lastRemovedFavorite,
+  const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -1511,6 +1590,7 @@ function render() {
   switch (view) {
     case 'collection':
       main.innerHTML = pages.renderCollection();
+      syncProgressBackupControls();
       // The view clamps stale positions after deletions or collection changes.
       collectionPage=Number(main.querySelector('#collection-page-select')?.value||1);
       collectionGenre=main.querySelector('#collection-genre')?.value||'all';
@@ -1588,7 +1668,23 @@ function render() {
        !replacement.closest('[hidden], [inert]') && replacement.getClientRects().length)
       replacement.focus({preventScroll:true});
   }
-  if (view === 'discover' && current) prewarm(current);
+  // Restore only the exact auxiliary control, never a rating or another
+  // song's action. Do not compete with modal/drawer focus or navigation.
+  if(discoveryAuxSelector&&view==='discover'&&!modal&&!challengeIds.length&&
+     !document.body.classList.contains('mobile-filters-open')){
+    const replacement=main.querySelector(discoveryAuxSelector);
+    if(replacement&&!replacement.disabled&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
+      replacement.focus({preventScroll:true});
+  }
+  if(dnaMethod&&view==='taste'){
+    const replacement=main.querySelector('.dna-method');
+    if(replacement){
+      replacement.open=dnaMethodOpen;
+      if(dnaMethodFocused&&!modal&&!replacement.closest('[hidden], [inert]'))
+        replacement.querySelector('summary')?.focus({preventScroll:true});
+    }
+  }
+  if (view === 'discover' && current && !deferDiscoveryPrewarm) prewarm(current);
   if (view === 'duels') refreshDuelAvailability();
   if (view === 'duels' && selectedDuelId) {
     const bracket=duelTournaments.find(t=>t.id===selectedDuelId);
@@ -1941,6 +2037,7 @@ function openModal(kind, extra = {}) {
 }
 
 function recordDecision(id, action, extra = {}) {
+  const prior=state;
   const meta=lookup(id);
   let next=recordChoice(state,{id,action,genre:meta?.genre,artist:meta?.artist,title:meta?.title,
     context:challengeIds.length?'challenge':searchQuery?'search':'discovery',route:state.discoveryMix,...extra});
@@ -1954,6 +2051,7 @@ function recordDecision(id, action, extra = {}) {
     render(); // Restore the card after its swipe feedback was applied.
     return false;
   }
+  if(!challengeIds.length&&next!==prior)sessionRecap=noteRecapEvent(sessionRecap,'choice',state.history.at(-1));
   if(challengeIds.length)challengeResponses.push({id,action});
   if(action==='like' && meta)void expandRelatedFromLike(meta,seedVersion);
   stopAudio();
@@ -2529,11 +2627,31 @@ async function recoverCollectionMetadata(returnFocus=false) {
 }
 
 /** Persistent action feedback stays available after the temporary toast fades. */
-function announceProgressBackup(message) {
+function syncProgressBackupControls() {
+  if(view!=='collection')return;
   const status=$('#progress-backup-status');
-  if (!status) return;
-  status.hidden=false;
-  status.textContent=message;
+  if(status){status.hidden=!progressBackupMessage;status.textContent=progressBackupMessage;}
+  for(const action of ['backup-progress','check-progress','restore-progress']){
+    const button=main.querySelector('[data-action="'+action+'"]');
+    if(button)button.disabled=progressRestoreBusy;
+  }
+}
+// A native picker can leave focus on body, the main landmark, or the
+// hidden input. Return to the visible action only within the original
+// Collection visit and never displace another deliberately focused control.
+function restoreBackupFocus(actionName,pickerId,epoch) {
+  if(view!=='collection'||epoch!==progressBackupEpoch||modal)return;
+  const action=main.querySelector('[data-action="'+actionName+'"]');
+  const active=document.activeElement;
+  const stranded=!active||active===document.body||active===document.documentElement||
+    active===main||active.id===pickerId||active===action;
+  if(action&&!action.disabled&&stranded&&!action.closest('[hidden], [inert]'))
+    action.focus({preventScroll:true});
+}
+function announceProgressBackup(message) {
+  if(view!=='collection')return;
+  progressBackupMessage=message;
+  syncProgressBackupControls();
 }
 
 /** The backup file contains only metadata and local choices, never audio. */
@@ -2560,21 +2678,42 @@ function downloadProgressBackup() {
     toast(message);
   }
 }
-let progressRestoreBusy=false;
+async function checkProgressBackupFile(file) {
+  if(progressRestoreBusy||view!=='collection')return;
+  const epoch=progressBackupEpoch;
+  progressRestoreBusy=true;
+  syncProgressBackupControls();
+  try {
+    announceProgressBackup('Checking backup file without restoring…');
+    if(file.size>BACKUP_MAX_BYTES)throw new Error('Backup must be smaller than 4 MB.');
+    const content=await file.text();
+    if(view!=='collection'||epoch!==progressBackupEpoch)return;
+    const result=reviewProgressBackup(localStorage,content);
+    announceProgressBackup(result.lines.join('\n'));
+  }catch(error) {
+    if(view==='collection'&&epoch===progressBackupEpoch)announceProgressBackup((error.message||'Could not check backup.')+' Nothing was restored.');
+  }finally {
+    progressRestoreBusy=false;
+    syncProgressBackupControls();
+    restoreBackupFocus('check-progress','progress-check-file',epoch);
+  }
+}
 async function importProgressBackupFile(file) {
   // File.text() is asynchronous. Guard against overlapping restore attempts.
-  if (progressRestoreBusy) return;
+  if (progressRestoreBusy||view!=='collection') return;
+  const epoch=progressBackupEpoch;
   const wasRecovering=Boolean(collectionRecoveryFlight);
   cancelCollectionRecovery();
   progressRestoreBusy=true;
   if(wasRecovering&&view==='collection')render();
-  const restoreButton=$('[data-action="restore-progress"]');
-  if (restoreButton) restoreButton.disabled=true;
+  syncProgressBackupControls();
   try {
     announceProgressBackup('Checking backup file…');
     if(file.size>BACKUP_MAX_BYTES)throw new Error('Backup must be smaller than 4 MB.');
     const content=await file.text();
+    if(view!=='collection'||epoch!==progressBackupEpoch)return;
     const incomingPlan=inspectProgressBackup(content);
+    const expectedSnapshot=snapshotProgressForRestore(localStorage,incomingPlan);
     const preview=incomingPlan.summary;
     const optional=preview.version===1
       ? 'This older backup does not contain imported playlists or lyric timing adjustments. Those existing settings will stay unchanged.'
@@ -2612,23 +2751,21 @@ async function importProgressBackupFile(file) {
       announceProgressBackup('Restore canceled. Your existing progress was not changed.');
       return;
     }
-    restoreProgressBackup(localStorage,content);
+    restoreProgressBackup(localStorage,content,{expectedSnapshot});
     announceProgressBackup('Progress restored. Reloading AFTERTONE…');
     stopAudio();
     window.location.reload(); // Rehydrate the existing app from the validated saved state.
   } catch(error) {
+    if(view!=='collection'||epoch!==progressBackupEpoch)return;
     const message=error.message || 'Could not restore backup. Check your current saved progress.';
     announceProgressBackup(message);
     toast(message);
   } finally {
     progressRestoreBusy=false;
+    syncProgressBackupControls();
     // The file picker itself is hidden. Return keyboard focus to a real
     // visible button after cancel, validation failure or confirmation.
-    const action=$('[data-action="restore-progress"]');
-    if (action) {
-      action.disabled=false;
-      if (view==='collection') action.focus({preventScroll:true});
-    }
+    restoreBackupFocus('restore-progress','progress-backup-file',epoch);
   }
 }
 
@@ -2755,26 +2892,36 @@ document.addEventListener('click', async (event) => {
     }
     case 'play-current': return togglePlayback(current);
     case 'toggle-preview-mode': return togglePreviewMode();
+    case 'session-recap-toggle':
+    case 'session-recap-reset': {
+      if(view!=='discover'||challengeIds.length||modal||!main.contains(action))return;
+      if(action.dataset.action==='session-recap-toggle')sessionRecap=sessionRecap?null:createSessionRecap();
+      else if(sessionRecap)sessionRecap=createSessionRecap();
+      updateSessionRecapView();return;
+    }
     case 'next-unrated': return nextUnratedPreview(document.activeElement===action);
     case 'previous-unrated': return revisitUnratedPreview(document.activeElement===action);
     case 'retry-preview': return retryFailedPreview();
     case 'skip-unavailable': return skipUnavailablePreview();
     case 'close-mobile-filters': return setMobileFiltersOpen(false,'toggle');
-    case 'focus-music-search': {
-      if(view!=='discover') goTo('discover');
-      setMobileFiltersOpen(true);
-      sidebarFiltersCollapsed=false;
-      $('#sidebar-preferences')?.classList.remove('is-collapsed');
-      $('#sidebar-preferences [data-action="toggle-side-filters"]')?.setAttribute('aria-expanded','true');
-      const input=$('#music-search');
-      if(!input) return;
-      const body=$('#sidebar-filter-body');
-      if(body?.hidden) body.hidden=false;
-      input.scrollIntoView({behavior:motionSafeScroll(),block:'center'});
-      input.focus({preventScroll:true});
+    case 'saved-artist-search': {
+      if(view!=='collection'||challengeIds.length||modal||!main.contains(action))return;
+      const draft=savedArtistSearchDraft(action.dataset.id,state.favorites,lookup);
+      if(!draft)return;
+      // Open the existing search form with a draft only. Submission is
+      // explicit; do not change the active query, seed, source or filters.
+      searchDraft=draft;
+      goTo('discover',{deferTopUp:true});
+      focusMusicSearch();
       return;
     }
+    case 'focus-music-search': {
+      if(view!=='discover') goTo('discover');
+      focusMusicSearch();return;
+    }
     case 'import-playlist': return openModal('playlist');
+
+
     case 'open-intro': return openModal('onboarding');
     case 'use-saved-artists': return startArtistDiscovery(chosenArtists);
     case 'use-saved-playlist': return startPlaylistDiscovery();
@@ -2851,6 +2998,29 @@ document.addEventListener('click', async (event) => {
       if (returnFocus) restoreDecisionFocus('undo');
       return toast('Last choice undone.');
     }
+    case 'taste-section': {
+      if(view!=='taste'||!main.contains(action))return;
+      const targetId=action.dataset.target;
+      if(targetId!=='taste-nav-heading'&&!TASTE_SECTIONS.some(([id])=>id===targetId))return;
+      const target=document.getElementById(targetId);
+      if(!target||!main.contains(target))return;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      return;
+    }
+    case 'trail-journal': {
+      if(view!=='taste'||!main.contains(action)||!JOURNAL_PATHS.includes(action.dataset.path)||
+        action.dataset.path==='all'||!validJournalDate(action.dataset.date)||action.dataset.date==='all')return;
+      journalDate=action.dataset.date;journalPath=action.dataset.path;
+      journalFilter='all';journalQuery='';journalPage=1;render();
+      $('#journal-page-status')?.focus({preventScroll:true});
+      $('#journal-page-status')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      return;
+    }
+    case 'journal-date-clear': {
+      if(view!=='taste')return;
+      journalDate='all';journalPage=1;render();$('#journal-page-status')?.focus();return;
+    }
     case 'open-discovery-profile': {
       profileDimension='artists';profileDirection='all';
       goTo('taste');$('#discovery-profile-heading')?.focus();return;
@@ -2878,6 +3048,31 @@ document.addEventListener('click', async (event) => {
       $('#achievement-heading')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
       return;
     }
+    case 'open-missions': {
+      if(view!=='discover'||challengeIds.length||!main.contains(action))return;
+      goTo('taste');
+      $('#missions-heading')?.focus({preventScroll:true});
+      $('#missions-heading')?.scrollIntoView({behavior:motionSafeScroll(true),block:'start'});
+      return;
+    }
+    case 'mission-dismiss': {
+      if(view!=='discover'||challengeIds.length||!main.contains(action)||!activeMission)return;
+      activeMission='';
+      render();
+      main.querySelector('[data-action="open-missions"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'mission-period':
+    case 'mission-select': {
+      if(view!=='taste'||!main.contains(action))return;
+      const kind=action.dataset.action,value=action.dataset.value;
+      if(kind==='mission-period'&&MISSION_PERIODS.includes(value))missionPeriod=value;
+      else if(kind==='mission-select'&&(value==='none'||MISSION_IDS.includes(value)))activeMission=value==='none'?'':value;
+      else return;
+      render();
+      main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
+      return;
+    }
     case 'achievement-filter': {
       if(view!=='taste'||!ACHIEVEMENT_FILTERS.includes(action.dataset.filter))return;
       achievementFilter=action.dataset.filter;render();
@@ -2893,7 +3088,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'recap-artist': {
       if(view!=='taste'||!action.dataset.artist)return;
-      journalQuery=action.dataset.artist.slice(0,120);journalFilter='all';journalPath='all';journalPage=1;
+      journalQuery=action.dataset.artist.slice(0,120);journalFilter='all';journalPath='all';journalDate='all';journalPage=1;
       render();$('#journal-page-status')?.focus();return;
     }
     case 'journal-filter': {
@@ -2914,7 +3109,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'journal-clear': {
       if(view!=='taste')return;
-      journalFilter='all';journalPath='all';journalQuery='';journalPage=1;render();
+      journalFilter='all';journalPath='all';journalQuery='';journalDate='all';journalPage=1;render();
       $('#journal-search')?.focus({preventScroll:true});return;
     }
     case 'journal-page': {
@@ -2925,7 +3120,7 @@ document.addEventListener('click', async (event) => {
       main.querySelector('#journal-page-status')?.focus();
       return;
     }
-    case 'saved-playback-start': return startSavedPlayback(action.dataset.kind,action.dataset.shuffle==='true');
+    case 'saved-playback-start': return startSavedPlayback(action.dataset.kind,action.dataset.shuffle==='true',action.dataset.rediscovery);
     case 'saved-playback-toggle': {
       if(view!=='collection'||!savedPlayback)return;
       const s=savedPlayback,id=s.ids[s.index];
@@ -2937,7 +3132,10 @@ document.addEventListener('click', async (event) => {
     case 'saved-playback-next': return moveSavedPlayback(1);
     case 'saved-playback-repeat': savedPlaybackRepeat=!savedPlaybackRepeat;return updatePlaybackView();
     case 'saved-playback-stop': {
-      stopContinuous();main.querySelector('[data-action="saved-playback-start"]')?.focus({preventScroll:true});return;
+      const rediscoveryId=savedPlayback?.rediscoveryId;
+      stopContinuous();
+      const origin=rediscoveryId?[...main.querySelectorAll('[data-action="saved-playback-start"][data-kind="rediscovery"]')].find(button=>button.dataset.rediscovery===rediscoveryId):null;
+      (origin||main.querySelector('[data-action="saved-playback-start"]'))?.focus({preventScroll:true});return;
     }
     case 'personal-playlist-copy':
     case 'personal-playlist-export':
@@ -3088,8 +3286,9 @@ document.addEventListener('click', async (event) => {
     }
     case 'export-json': return exportLibrary('json');
     case 'export-csv': return exportLibrary('csv');
-    case 'backup-progress': return downloadProgressBackup();
-    case 'restore-progress': return $('#progress-backup-file')?.click();
+    case 'backup-progress': if(!progressRestoreBusy)return downloadProgressBackup();return;
+    case 'check-progress': if(!progressRestoreBusy)return $('#progress-check-file')?.click();return;
+    case 'restore-progress': if(!progressRestoreBusy)return $('#progress-backup-file')?.click();return;
     case 'share-challenge': return shareChallenge();
     case 'reset-challenge-draft': {
       const focused=document.activeElement===action;
@@ -3195,6 +3394,12 @@ main.addEventListener('error', (event) => {
 }, true);
 
 document.addEventListener('change', (event) => {
+  if(event.target.id==='progress-check-file') {
+    const file=event.target.files?.[0];
+    event.target.value='';
+    if(file)void checkProgressBackupFile(file);
+    return;
+  }
   if(event.target.id==='progress-backup-file') {
     const file=event.target.files?.[0];
     event.target.value=''; // Allow selecting the same file after a failed attempt.
@@ -3214,6 +3419,12 @@ document.addEventListener('change', (event) => {
     if (state.source === 'charts') { state.genre = 'all'; state.era = 'any'; }
     rememberSource();
     persist(); stopContinuous(); chooseNext(); render(); maybeTopUp();
+  }
+  if(event.target.id==='preview-budget'){
+    if(view!=='discover'||challengeIds.length||modal)return;
+    const limit=Number(event.target.value);
+    if(!PREVIEW_LIMITS.includes(limit))return;
+    listeningBudget=previewBudget(limit);updatePlaybackView();return;
   }
   if (event.target.id === 'genre-select') {
     if (seedActive) { seedActive = false; advanceSeedVersion(); seedRelated = []; relatedLookupStatus='idle'; expandedArtists.clear(); resetArtistRotation(); toast('Switched to fresh genre discovery.'); }
@@ -3374,7 +3585,7 @@ function clearSwipeGesture(pointerId=null) {
   if (!gesture || (pointerId!==null && gesture.pointer!==pointerId)) return null;
   pointerStart=null;
   const card=gesture.card;
-  card.classList.remove('dragging');
+  card.classList.remove('dragging','swipe-pending');
   card.style.transform='';
   card.querySelector('#decision-stamp')?.style.removeProperty('opacity');
   if (card.hasPointerCapture?.(gesture.pointer)) {
@@ -3400,6 +3611,8 @@ main.addEventListener('pointerdown', (event) => {
       event.target.closest('button, input, select, textarea, label, a, [data-volume-slider]')) return;
   pointerStart={x:event.clientX,y:event.clientY,pointer:event.pointerId,
     card,trackId:current.id};
+  // Suppress accidental text selection only while this pointer gesture is active.
+  card.classList.add('swipe-pending');
   try {card.setPointerCapture?.(event.pointerId);} catch {}
 });
 main.addEventListener('pointermove', (event) => {
@@ -3443,16 +3656,18 @@ main.addEventListener('pointercancel', (event) => {clearSwipeGesture(event.point
 main.addEventListener('lostpointercapture', (event) => {clearSwipeGesture(event.pointerId);});
 window.addEventListener('blur', () => {clearSwipeGesture();});
 
-function startSavedPlayback(kind,shuffle=false){
-  if(view!=='collection'||modal)return;
+function startSavedPlayback(kind,shuffle=false,rediscoveryId=''){
+  if(view!=='collection'||modal||!['collection','playlist','smart','rediscovery'].includes(kind))return;
   const selected=personalPlaylists(state).find(p=>p.id===personalPlaylistId);
   const smart=kind==='smart'?smartPlaylists(state.favorites,catalog,state.history).find(p=>p.id===smartPlaylistId):null;
-  if((kind==='playlist'&&!selected)||(kind==='smart'&&!smart))return;
-  const ids=kind==='playlist'?selected.trackIds:kind==='smart'?smart.trackIds:state.favorites;
+  const rediscovery=kind==='rediscovery'?rediscoveryPlans(state.favorites,catalog,state.history).plans.find(p=>p.id===rediscoveryId):null;
+  if((kind==='playlist'&&!selected)||(kind==='smart'&&!smart)||(kind==='rediscovery'&&!rediscovery))return;
+  const ids=kind==='playlist'?selected.trackIds:kind==='smart'?smart.trackIds:rediscovery?rediscovery.ids:state.favorites;
   const queue=buildSavedQueue(ids,state.favorites,catalog,{shuffle});
   if(!queue.length)return toast('No saved audio previews are available in this selection.');
   stopContinuous();
-  savedPlayback={ids:queue,index:0,name:kind==='playlist'?selected.name:kind==='smart'?smart.name:'Your Collection',running:true,done:false};
+  if(rediscovery)savedPlaybackRepeat=false;
+  savedPlayback={ids:queue,index:0,name:kind==='playlist'?selected.name:kind==='smart'?smart.name:rediscovery?rediscovery.name:'Your Collection',running:true,done:false,rediscoveryId:rediscovery?.id??null};
   void togglePlayback(lookup(queue[0]));
 }
 function moveSavedPlayback(direction,automatic=false){

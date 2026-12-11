@@ -544,6 +544,13 @@ h1 em {
   transition: transform .16s;
 }
 
+/* A swipeable card should not select its track copy while a pointer is down. */
+.listening-card.swipe-pending,
+.listening-card.swipe-pending * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .listening-card::before {
   content: '';
   position: absolute;
@@ -3340,3 +3347,93 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-paths h3{margin:0;font-size:18px;}
 .profile-path-grid p{margin:0;font-size:12px;color:var(--muted);}
 @media(max-width:600px){.profile-path-grid{grid-template-columns:1fr;}.profile-signal{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr);}.profile-signal button{grid-column:1/-1;}.profile-coverage>div{padding:8px;}.profile-coverage strong{font-size:17px;}}
+
+.preview-budget{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,140px);gap:6px 10px;align-items:center;margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:10px;min-width:0;}
+.preview-budget label{font-size:12px;color:var(--text);}.preview-budget select{min-height:44px;min-width:0;width:100%;}.preview-budget p,.preview-budget small{grid-column:1/-1;margin:0;font-size:12px;color:var(--muted);}
+
+
+/* Read-only Discovery Trails: native details keep keyboard semantics. */
+.discovery-trails{margin-top:22px;}
+.discovery-trail{border-top:1px solid var(--border);}
+.discovery-trail summary{cursor:pointer;min-height:44px;padding:12px 0;display:list-item;overflow-wrap:anywhere;}
+.discovery-trail summary>span{display:inline-grid;vertical-align:middle;gap:4px;margin-inline-end:12px;max-width:100%;}
+.discovery-trail summary>span:last-child,.discovery-trail small,.discovery-trail-entries li>div>span{color:var(--muted);font-size:12px;}
+.discovery-trail-entries{list-style:none;margin:0;padding:0 0 12px;display:grid;gap:8px;}
+.discovery-trail-entries li{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:start;gap:10px;padding:8px 0;}
+.discovery-trail-entries li>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+
+
+/* Sound DNA — local evidence cards, theme-aware and narrow-screen friendly. */
+.sound-dna{margin-top:22px;}
+.dna-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0;}
+.dna-dimension{border:1px solid var(--border);border-radius:12px;padding:12px;min-width:0;display:grid;align-content:start;gap:10px;overflow-wrap:anywhere;}
+.dna-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.dna-metrics>div{display:grid;gap:4px;min-width:0;}
+.dna-metrics strong{color:var(--accent);font-size:20px;}
+.dna-metrics span,.dna-leaders li>div>span{font-size:12px;color:var(--muted);}
+.dna-leaders{list-style:none;margin:0;padding:0;display:grid;gap:10px;}
+.dna-leaders li,.dna-leaders li>div:first-child{display:grid;gap:4px;min-width:0;}
+@media(max-width:760px){.dna-grid{grid-template-columns:1fr;}}
+
+
+/* Integrated Taste Map section navigation. */
+.taste-navigator{margin:16px 0;display:grid;gap:12px;}
+.taste-nav-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;}
+.taste-nav-grid button{min-height:44px;text-align:left;white-space:normal;overflow-wrap:anywhere;}
+.taste-section-return{display:flex;justify-content:flex-end;margin:8px 0 16px;}
+.taste-section-return button,.trail-journal-link{min-height:44px;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
+.taste-navigator h2,.sound-dna h2,.discovery-profile h2,.achievement-cabinet h2,.listening-recap h2,#taste-evolution-heading,.discovery-trails h2,.listening-journal h2,#journal-page-status{scroll-margin-block-start:90px;}
+.taste-navigator h2:focus-visible,.sound-dna h2:focus-visible,.discovery-profile h2:focus-visible,.achievement-cabinet h2:focus-visible,.listening-recap h2:focus-visible,#taste-evolution-heading:focus-visible,.discovery-trails h2:focus-visible,.listening-journal h2:focus-visible,#journal-page-status:focus-visible{outline:2px solid var(--accent);outline-offset:4px;}
+.trail-journal-link{margin-bottom:12px;}
+.listening-recap .taste-evolution-table,.listening-recap .evolution-genre-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;}
+.listening-recap .taste-evolution-table th,.listening-recap .taste-evolution-table td,.listening-recap .evolution-genre-table th,.listening-recap .evolution-genre-table td{padding:8px;border-bottom:1px solid var(--border);}
+@media(max-width:480px){.taste-nav-grid{grid-template-columns:1fr;}.taste-section-return button{width:100%;}}
+
+/* Prevent min-content sizing from forcing horizontal mobile overflow. */
+.discovery-grid>div,.right-column,.right-column>.panel{min-width:0;}
+@media(max-width:900px){.right-column{grid-template-columns:repeat(2,minmax(0,1fr));}.right-column .secondary-button{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;}}
+
+/* Rediscovery reuses the saved-preview player; cards remain compact on phones. */
+.rediscovery{margin:20px 0;min-width:0;}
+.rediscovery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.rediscovery-plan{display:grid;gap:8px;align-content:start;min-width:0;border:1px solid var(--border);border-radius:12px;padding:12px;overflow-wrap:anywhere;}
+.rediscovery-plan h3,.rediscovery-plan p{margin:0;}
+.rediscovery-plan ol{padding-inline-start:18px;margin:0;font-size:12px;color:var(--muted);}
+.rediscovery-plan button{min-height:44px;white-space:normal;max-width:100%;}
+@media(max-width:760px){.rediscovery-grid{grid-template-columns:1fr;}}
+
+/* Optional mission goals use native progress and responsive evidence cards. */
+.discovery-missions{margin-top:22px;min-width:0;display:grid;gap:12px;}
+#missions-heading{scroll-margin-block-start:90px;}
+#missions-heading:focus-visible{outline:2px solid var(--accent);outline-offset:4px;}
+.mission-controls{display:flex;flex-wrap:wrap;gap:8px;}
+.mission-controls button,.mission-card button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+.mission-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.mission-card{min-width:0;display:grid;align-content:start;gap:8px;padding:12px;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere;}
+.mission-card h3,.mission-card p{margin:0;}
+.mission-card progress{width:100%;height:10px;accent-color:var(--accent);}
+@media(max-width:600px){.mission-grid{grid-template-columns:1fr;}}
+
+/* Compact optional goal, outside the swipe surface and shared challenges. */
+.mission-context{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:12px;min-width:0;}
+.mission-context-detail{flex:1 1 200px;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere;}
+.mission-context-detail progress{width:100%;max-width:320px;height:8px;accent-color:var(--accent);}
+.mission-context-detail small,.mission-context-detail span{color:var(--muted);font-size:12px;}
+.mission-context-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;}
+.mission-context button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:480px){.mission-context-actions{width:100%;}.mission-context-actions button{flex:1 1 110px;}}
+
+/* Opt-in recap is separate from playback controls and stays below the card. */
+.session-recap{margin-top:12px;min-width:0;display:grid;gap:10px;}
+.session-recap h2{font-size:clamp(18px,2vw,24px);margin:0;}
+.session-recap-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:10px;}
+.session-recap-metrics[hidden],#session-recap-reset[hidden]{display:none;}
+.session-recap-metrics>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+.session-recap-metrics strong{font-size:20px;color:var(--accent);}
+.session-recap-metrics span{font-size:12px;color:var(--muted);}
+
+/* Explicit saved-artist search draft; no provider action until submit. */
+.saved-artist-search{width:100%;min-height:44px;margin-top:8px;white-space:normal;overflow-wrap:anywhere;}
+
+/* Preserve the readable, bounded lines of a local backup review. */
+.backup-review-status {white-space:pre-line;overflow-wrap:anywhere;}

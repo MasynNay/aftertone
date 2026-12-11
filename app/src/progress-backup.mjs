@@ -62,6 +62,13 @@ function safeSession(raw) {
      normalized.favorites.length!==raw.favorites.length ||
      normalized.savedTracks.length!==raw.savedTracks.length)
     throw new Error('Backup contains invalid, duplicate, or unsupported tracks.');
+  // recordChoice and collection ingestion maintain one record per track ID.
+  // Reject ambiguous archives rather than double-counting taste evidence or
+  // letting a later Map entry silently shadow an earlier saved record.
+  for(const records of [normalized.history,normalized.savedTracks]) {
+    if(new Set(records.map(item=>item.id)).size!==records.length)
+      throw new Error('Backup contains duplicate listening or saved track identities.');
+  }
   // Only retain the recordChoice fields. Arbitrary keys from imported JSON
   // must not become persistent UI or recommendation state.
   normalized.history=normalized.history.map(event=>({
@@ -85,7 +92,7 @@ function safeDuels(value) {
     throw new Error('Backup contains invalid tournament metadata.');
   const stub={getItem:key=>key===DUEL_STORAGE_KEY?JSON.stringify({version:1,tournaments:value}):null};
   const loaded=loadDuelStore(stub);
-  if(loaded.length!==value.length)
+  if(loaded.length!==value.length || new Set(loaded.map(t=>t.id)).size!==loaded.length)
     throw new Error('Backup contains a damaged or unsupported tournament.');
   return loaded;
 }
@@ -310,11 +317,38 @@ export function compareProgressContents(current,incoming) {
   add('Saved songs absent from backup',missing(old.favorites,next.favorites));
   const oldMetadata=new Set(old.savedTracks.map(t=>t.id)),nextMetadata=new Set(next.savedTracks.map(t=>t.id));
   add('Retained favorites losing song details',old.favorites.filter(id=>nextFavorites.has(id)&&oldMetadata.has(id)&&!nextMetadata.has(id)).length);
+  const oldTracks=new Map(old.savedTracks.map(t=>[t.id,t]));
+  const nextTracks=new Map(next.savedTracks.map(t=>[t.id,t]));
+  add('Retained favorites changing title or artist',old.favorites.filter(id=>{
+    if(!nextFavorites.has(id)||!oldTracks.has(id)||!nextTracks.has(id))return false;
+    const a=oldTracks.get(id),b=nextTracks.get(id);
+    return a.title!==b.title||a.artist!==b.artist;
+  }).length);
   const choices=new Map(next.history.map(e=>[e.id,e.action]));
   add('Listening choices absent from backup',missing(old.history.map(e=>e.id),next.history.map(e=>e.id)));
   add('Listening choices changing Keep/Pass',new Set(old.history.filter(e=>choices.has(e.id)&&choices.get(e.id)!==e.action).map(e=>e.id)).size);
   const oldDuels=before.get(DUEL_STORAGE_KEY)?.tournaments||[],nextDuels=after.get(DUEL_STORAGE_KEY)?.tournaments||[];
   add('Tournaments absent from backup',missing(oldDuels.map(t=>t.id),nextDuels.map(t=>t.id)));
+  const nextDuelById=new Map(nextDuels.map(t=>[t.id,t]));
+  // Compare actual recorded decisions, not tournament totals. Match identity
+  // includes round, contestants and match ID; bronze is its own stage.
+  const votes=t=>{
+    const entries=[];
+    for(const [round,matches] of t.rounds.entries())
+      for(const match of matches)if(match.winner)
+        entries.push([JSON.stringify([round,match.id,match.a,match.b]),match.winner]);
+    if(t.thirdPlace?.winner) {
+      const m=t.thirdPlace;
+      entries.push([JSON.stringify(['bronze',m.id,m.a,m.b]),m.winner]);
+    }
+    return new Map(entries);
+  };
+  add('Retained tournaments losing or changing recorded votes',oldDuels.filter(t=>{
+    const replacement=nextDuelById.get(t.id);
+    if(!replacement)return false;
+    const nextVotes=votes(replacement);
+    return [...votes(t)].some(([id,winner])=>nextVotes.get(id)!==winner);
+  }).length);
   const artistKey=name=>name.normalize('NFKD').replace(/\p{M}/gu,'').trim().toLowerCase();
   add('Favorite artists absent from backup',missing((before.get(ARTISTS_KEY)||[]).map(artistKey),(after.get(ARTISTS_KEY)||[]).map(artistKey)));
   if(after.has(PLAYLIST_KEY)) {
@@ -339,22 +373,73 @@ function writeAndVerify(storage,key,value) {
     throw new Error('Browser storage did not retain the requested value.');
 }
 
-/** All-or-rollback localStorage transaction. Browser reload hydrates new data. */
-export function restoreProgressBackup(storage,text) {
-  const {writes,summary}=inspectProgressBackup(text);
-  // Snapshot before any mutation, so a failed storage read cannot replace data.
-  const previous=writes.map(([key])=>[key,storage.getItem(key)]);
+/** Exact raw values for the keys this validated plan would replace.
+ * Keep these only in memory, never include them in the confirmation text. */
+export function snapshotProgressForRestore(storage,plan) {
+  if(!Array.isArray(plan?.writes))throw new Error('Validated restore plan required.');
+  return plan.writes.map(([key])=>[key,storage.getItem(key)]);
+}
+function matchesProgressSnapshot(storage,snapshot) {
+  return snapshot.every(([key,value])=>storage.getItem(key)===value);
+}
+/** Best-effort all-or-rollback localStorage transaction. Browser storage
+ * has no cross-tab transaction primitive; verify the full profile rather
+ * than claiming that a successful individual write guarantees durability. */
+export function restoreProgressBackup(storage,text,{expectedSnapshot=null}={}) {
+  const plan=inspectProgressBackup(text);
+  const {writes,summary}=plan;
+  // Snapshot before mutation; a failed read or stale confirmation writes nothing.
+  const previous=snapshotProgressForRestore(storage,plan);
+  if(expectedSnapshot!==null&&(!Array.isArray(expectedSnapshot)||
+      expectedSnapshot.length!==previous.length||
+      previous.some(([key,value],i)=>expectedSnapshot[i]?.[0]!==key||expectedSnapshot[i]?.[1]!==value)))
+    throw new Error('Saved progress changed while confirming this restore. Nothing was changed. Review the backup again.');
   try {
     for(const [key,value] of writes) writeAndVerify(storage,key,value);
+    if(!matchesProgressSnapshot(storage,writes))
+      throw new Error('Browser storage did not retain the complete backup.');
   }catch {
-    let rolledBack=true;
-    for(const [key,value] of previous.reverse()) {
-      try {writeAndVerify(storage,key,value);}
-      catch {rolledBack=false;}
+    // Restore only keys that differ. A storage quota failure must not make an
+    // untouched key look like a failed rollback merely because rewriting it fails.
+    for(const [key,value] of [...previous].reverse()) {
+      try {if(storage.getItem(key)!==value)writeAndVerify(storage,key,value);}
+      catch {/* Verify the entire original snapshot below, including untouched keys. */}
     }
+    let rolledBack=false;
+    try {rolledBack=matchesProgressSnapshot(storage,previous);}catch{/* Unverifiable is incomplete. */}
     throw new Error(rolledBack
       ? 'Browser storage rejected the backup. Your previous data was restored.'
       : 'Browser storage failed and rollback was incomplete. Check your saved data before continuing.');
   }
   return summary;
+}
+
+/** Read-only confidence check. No storage mutation, restore, or provider IO.
+ * A damaged current profile does not make a valid file invalid. Counts and
+ * identity differences are aggregate only; never expose the raw backup here. */
+export function reviewProgressBackup(storage,text) {
+  const incoming=inspectProgressBackup(text);
+  const s=incoming.summary;
+  const lines=[
+    'Valid AFTERTONE backup · version '+s.version,
+    s.favorites+' saved songs · '+s.decisions+' listening choices · '+s.tournaments+' tournaments',
+    s.artists+' favorite artists · '+s.quizCorrect+'/'+s.quizAnswered+' Tune Lab answers',
+    (s.personalPlaylists||0)+' personal playlists · '+(s.personalPlaylistSongs||0)+' memberships',
+    s.version===1?'Older format: imported playlist and lyric timing would stay unchanged.':
+      s.playlistTracks+' imported playlist songs · '+s.lyricOffsets+' lyric timing adjustments',
+  ];
+  if(s.missingFavoriteMetadata)
+    lines.push('Warning: '+s.missingFavoriteMetadata+' saved IDs lack song details.');
+  try {
+    const current=inspectProgressBackup(createProgressBackup(storage));
+    const counts=compareProgressSummaries(current.summary,s);
+    const changes=compareProgressContents(current,incoming);
+    lines.push('Current → backup (replacement, not a merge):',...counts.lines);
+    if(counts.reductions.length)lines.push('Warning: restoring would reduce '+counts.reductions.join(', ')+'.');
+    if(changes.length)lines.push('Warning: existing items would be removed or changed:',...changes.map(c=>c.label+': '+c.count));
+  }catch {
+    lines.push('Current browser progress could not be verified. Comparison unavailable.');
+  }
+  lines.push('Check only: nothing was restored or uploaded. Choose Restore Backup separately to replace progress.');
+  return {summary:s,lines};
 }

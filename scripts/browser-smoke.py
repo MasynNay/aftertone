@@ -621,6 +621,14 @@ def check_catalog_outage_recovery(browser, base):
         }""")
         require(saved_after == saved_before,
                 "Provider outage/retry must not count as a listening vote or modify favorites")
+        # Recovery must not silently start continuous playback. The user
+        # explicitly retried catalog discovery, not the audio player.
+        require(page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
+                "Catalog retry unexpectedly started playback")
+        require(page.locator("#stop-session").is_hidden(),
+                "Catalog retry unexpectedly started a continuous listening session")
+        require(page.locator("#player").evaluate("(audio) => audio.paused"),
+                "Catalog retry left the audio element playing")
         require(not errors, "Browser exceptions during outage/retry: " + "; ".join(errors))
         print(f"PASS {browser.browser_type.name} Deezer outage -> Retry Discovery -> recovered, no reload or votes")
     except Exception:
@@ -705,6 +713,91 @@ def check_backup_restore_cross_browser(browser, base):
             'aftertone:optional-playlist:v1','aftertone:lyric-offsets:v1',
         ]
         before=page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))", keys)
+        # A separate read-only file picker must not confirm, reload, or write.
+        check_dialogs=[]
+        def record_check_dialog(dialog):
+            check_dialogs.append(dialog.message)
+            dialog.dismiss()
+        page.on("dialog",record_check_dialog)
+        try:
+            review=json.loads(json.dumps(backup))
+            review["session"]["savedTracks"][0]["title"]="Different Fixture Title"
+            review["artists"]=[]
+            check_button=page.locator('[data-action="check-progress"]')
+            check_button.focus()
+            page.locator("#progress-check-file").set_input_files({
+                "name":"check-only.json","mimeType":"application/json",
+                "buffer":json.dumps(review).encode("utf-8"),
+            })
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'nothing was restored or uploaded')""",timeout=TIMEOUT)
+            report=page.locator("#progress-backup-status").inner_text()
+            require("Valid AFTERTONE backup" in report and
+                    "Saved songs: 1 → 1 (0)" in report and
+                    "Retained favorites changing title or artist: 1" in report and
+                    "Favorite artists: 1 → 0 (-1)" in report,
+                    "Read-only review failed to disclose replacement and count warnings")
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Check Backup unexpectedly wrote local storage")
+            require(page.evaluate("document.activeElement?.dataset?.action==='check-progress'"),
+                    "Check Backup did not return keyboard focus")
+            page.locator("#progress-check-file").set_input_files({
+                "name":"check-only.json","mimeType":"application/json",
+                "buffer":b"{",
+            })
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'not valid JSON')""",timeout=TIMEOUT)
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Invalid read-only backup review changed progress")
+            require(not check_dialogs,"Read-only backup review opened a restore dialog")
+        finally:
+            page.remove_listener("dialog",record_check_dialog)
+        # A pending read must not open a destructive restore dialog after
+        # navigating away and returning. Resolve it explicitly, not by sleep.
+        stale_dialogs=[]
+        def record_stale_dialog(dialog):
+            stale_dialogs.append(dialog.message)
+            dialog.dismiss()
+        page.on("dialog",record_stale_dialog)
+        try:
+            page.evaluate("""() => {
+                window.__backupOriginalText=File.prototype.text;
+                File.prototype.text=function(){
+                    const file=this;
+                    return new Promise(resolve=>{
+                        window.__releaseBackupRead=()=>resolve(window.__backupOriginalText.call(file));
+                    });
+                };
+            }""")
+            for picker in ["#progress-backup-file","#progress-check-file"]:
+                page.locator(picker).set_input_files({
+                    "name":"pending-backup.json","mimeType":"application/json",
+                    "buffer":json.dumps(backup).encode("utf-8"),
+                })
+                page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
+                page.locator('#main-nav [data-view="taste"]').click()
+                page.locator('#main-nav [data-view="collection"]').click()
+                require(page.locator('[data-action="restore-progress"]').is_disabled(),
+                        "Backup operation unlocked while a stale file read was still pending")
+                page.evaluate("""() => {
+                    const release=window.__releaseBackupRead;
+                    delete window.__releaseBackupRead;
+                    release();
+                }""")
+                page.wait_for_function("""() => !document.querySelector(
+                    '[data-action="restore-progress"]')?.disabled""",timeout=TIMEOUT)
+                require(not page.locator('#progress-backup-status').is_visible(),
+                        "Stale backup feedback appeared after leaving Collection")
+                require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                        "Stale backup operation changed storage")
+            require(not stale_dialogs,"Stale restore opened a confirmation after navigation")
+        finally:
+            page.evaluate("""() => {
+                File.prototype.text=window.__backupOriginalText;
+                delete window.__backupOriginalText;
+                delete window.__releaseBackupRead;
+            }""")
+            page.remove_listener("dialog",record_stale_dialog)
         malformed=dict(backup)
         malformed["version"]=999
         page.locator("#progress-backup-file").set_input_files({
@@ -723,6 +816,55 @@ def check_backup_restore_cross_browser(browser, base):
             "(keys) => keys.map(k => localStorage.getItem(k))", keys)
         require(after_invalid==before,
                 "Invalid backup changed saved data before user confirmation")
+        # Exercise the real visible picker action and its native chooser, not
+        # only direct test injection into the hidden file input.
+        with page.expect_file_chooser(timeout=TIMEOUT) as chosen:
+            page.locator('[data-action="restore-progress"]').click()
+        chosen.value.set_files({
+            "name":"invalid-native-picker.json","mimeType":"application/json",
+            "buffer":b"{",
+        })
+        page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+            'not valid JSON') && document.activeElement?.dataset?.action==='restore-progress'""",
+            timeout=TIMEOUT)
+        require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                "Native invalid picker changed saved progress")
+        # While a check is pending, deliberate focus on a different control
+        # must survive completion; stale landmark focus is not the same case.
+        page.evaluate("""() => {
+            window.__backupOriginalText=File.prototype.text;
+            File.prototype.text=function(){
+                const file=this;
+                return new Promise(resolve=>{
+                    window.__releaseBackupRead=()=>resolve(window.__backupOriginalText.call(file));
+                });
+            };
+        }""")
+        try:
+            with page.expect_file_chooser(timeout=TIMEOUT) as chosen:
+                page.locator('[data-action="check-progress"]').click()
+            chosen.value.set_files({
+                "name":"focus-check.json","mimeType":"application/json",
+                "buffer":json.dumps(backup).encode("utf-8"),
+            })
+            page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
+            page.locator('#main-nav [data-view="taste"]').focus()
+            page.evaluate("window.__releaseBackupRead()")
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'nothing was restored or uploaded') && !document.querySelector('[data-action="check-progress"]').disabled""",
+                timeout=TIMEOUT)
+            require(page.evaluate("document.activeElement?.dataset?.view==='taste'"),
+                    "Completed backup check stole deliberate navigation-control focus")
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Read-only check modified storage")
+        finally:
+            page.evaluate("""() => {
+                File.prototype.text=window.__backupOriginalText;
+                delete window.__backupOriginalText;
+                delete window.__releaseBackupRead;
+            }""")
+        # Subsequent restore tests model a user initiating the visible action.
+        page.locator('[data-action="restore-progress"]').focus()
         # Same totals, different identities: a count-only preview would hide
         # the existing song and playlist entry being replaced.
         swapped=json.loads(json.dumps(backup))
@@ -789,7 +931,34 @@ def check_backup_restore_cross_browser(browser, base):
         require(page.evaluate(
             "(keys) => keys.map(k => localStorage.getItem(k))", keys)==before_cancel,
             "Canceling restore unexpectedly modified saved progress")
-        # Repeat the same file after dismissal; the file input must be reset.
+        # Simulate a browser storage quota failure after the session key has
+        # already been written. All six actual localStorage keys must roll back.
+        page.evaluate("""() => {
+          const original=Storage.prototype.setItem;
+          window.__originalBackupSet=original;
+          let failed=false;
+          Storage.prototype.setItem=function(key,value) {
+            if(this===localStorage&&key==='aftertone:tune-lab:v1'&&!failed){
+              failed=true;throw new DOMException('Fixture quota failure','QuotaExceededError');
+            }
+            return original.call(this,key,value);
+          };
+        }""")
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.locator("#progress-backup-file").set_input_files({
+            "name":download.suggested_filename,
+            "mimeType":"application/json",
+            "buffer":json.dumps(backup).encode("utf-8"),
+        })
+        page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+            'Your previous data was restored.')""",timeout=TIMEOUT)
+        require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before_cancel,
+                "Rejected backup left partially replaced browser progress")
+        require(page.evaluate("document.activeElement?.dataset?.action==='restore-progress'"),
+                "Failed restore lost keyboard focus")
+        page.evaluate("""() => {Storage.prototype.setItem=window.__originalBackupSet;
+          delete window.__originalBackupSet;}""")
+        # Repeat the same file after failure; the file input must be reset.
         page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#progress-backup-file").set_input_files({
             "name":download.suggested_filename,
@@ -1272,6 +1441,82 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
+        for target in ["sound-dna-heading","discovery-profile-heading","achievement-heading","missions-heading","recap-heading",
+                       "taste-evolution-heading","discovery-trails-heading","journal-heading"]:
+            nav=page.locator(f'.taste-navigator [data-target="{target}"]')
+            nav.focus()
+            page.keyboard.press("Enter")
+            require(page.evaluate("document.activeElement?.id")==target,
+                    f"Taste Map navigation failed to focus {target}")
+        back=page.locator('.taste-section-return button').last
+        back.focus()
+        page.keyboard.press("Enter")
+        require(page.evaluate("document.activeElement?.id")=="taste-nav-heading" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Taste Map return changed history or did not focus navigation")
+        page.set_viewport_size({"width":320,"height":740})
+        require(page.evaluate("""() => {
+            const nav=document.querySelector('.taste-navigator');
+            return nav.scrollWidth<=nav.clientWidth+2 &&
+                   document.documentElement.scrollWidth<=innerWidth+2 &&
+                   [...nav.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44);
+        }"""), "Taste Map navigator overflows or has undersized touch targets at 320px")
+        page.set_viewport_size({"width":1024,"height":800})
+
+        require(page.locator('.mission-card').count()==4 and
+                'No mission selected' in page.locator('#mission-status').inner_text(),
+                'Missions did not start as optional goals')
+        goal=page.locator('[data-action="mission-select"][data-value="five-choices"]')
+        goal.focus()
+        page.keyboard.press("Enter")
+        require('Five discoveries · 1/5' in page.locator('#mission-status').inner_text() and
+                goal.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value")=="five-choices",
+                'Mission selection lost progress or focus')
+        today=page.locator('[data-action="mission-period"][data-value="today"]')
+        today.focus()
+        page.keyboard.press("Enter")
+        require(today.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value")=="today",
+                'Mission period did not retain focus')
+        # Changing a mission period rebuilds Taste Map, but an expanded
+        # explanation belongs to the same view and should stay open.
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Sound DNA explanation did not open")
+        page.evaluate("""() => document.querySelector(
+          '[data-action="mission-period"][data-value="7"]').click()""")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Taste Map redraw collapsed the Sound DNA explanation")
+        # Explicit period selection intentionally moves focus to the period.
+        require(page.evaluate("document.activeElement?.dataset?.value")=="7",
+                "Mission period action lost its intended focus")
+        method.focus()
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Sound DNA explanation did not close")
+        require('1/5' in page.locator('#mission-status').inner_text(),
+                'Mission period round-trip changed retained choice evidence')
+        page.locator('[data-action="mission-select"][data-value="none"]').click()
+        require('No mission selected' in page.locator('#mission-status').inner_text() and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Mission opt-out changed saved data')
+        require(page.locator('#sound-dna-heading').count()==1 and
+                '1 distinct recorded choice.' in page.locator('#sound-dna-status').inner_text() and
+                'Small sample' in page.locator('#sound-dna-status').inner_text(),
+                'Sound DNA did not reflect the retained Keep with sample disclosure')
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                'Sound DNA calculation explanation did not expand by keyboard')
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open") and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Sound DNA browsing changed saved progress or lost native interaction')
+
         negative=page.locator('[data-action="profile-direction"][data-value="negative"]')
         negative.focus()
         page.keyboard.press("Enter")
@@ -1299,6 +1544,38 @@ def check_choice_keyboard_focus(browser, base):
                 'Achievement cabinet lost milestones')
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
                 'Achievement browsing changed saved progress')
+        trail=page.locator('.discovery-trail')
+        require(trail.count()==1 and "1 retained choice" in page.locator('#discovery-trails-status').inner_text(),
+                'Discovery Trails did not reflect the retained choice')
+        trail.locator('summary').focus()
+        page.keyboard.press("Enter")
+        require(trail.evaluate("(element) => element.open") and
+                trail.locator('.discovery-trail-entries li').count()==1,
+                'Discovery Trail did not expand by keyboard')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Discovery Trail browsing changed saved progress')
+        page.keyboard.press("Enter")
+        require(not trail.evaluate("(element) => element.open"),
+                'Discovery Trail did not collapse by keyboard')
+        trail.locator('summary').focus()
+        page.keyboard.press("Enter")
+        drill=trail.locator('[data-action="trail-journal"]')
+        date=drill.get_attribute("data-date")
+        path=drill.get_attribute("data-path")
+        drill.focus()
+        page.keyboard.press("Enter")
+        require(date in page.locator('#journal-date-scope').inner_text() and
+                page.locator('[data-action="journal-path"][aria-pressed="true"]').get_attribute("data-path")==path and
+                page.locator('.journal-entries li').count()==1 and
+                page.evaluate("document.activeElement?.id")=="journal-page-status",
+                "Trail drilldown did not apply UTC date and path or preserve focus")
+        page.locator('[data-action="journal-date-clear"]').click()
+        require(page.locator('#journal-date-scope').count()==0 and
+                page.locator('[data-action="journal-path"][aria-pressed="true"]').get_attribute("data-path")==path,
+                "Clear date unexpectedly reset the path filter")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Trail date drilldown changed saved data")
+
         journal_path = page.locator('[data-action="journal-path"]:not([data-path="all"])').first
         journal_path.focus()
         page.keyboard.press("Enter")
@@ -1311,10 +1588,23 @@ def check_choice_keyboard_focus(browser, base):
         page.keyboard.press("Enter")
         require(page.locator('[data-action="recap-period"][data-period="7"]').get_attribute("aria-pressed")=="true",
                 "Recap range did not switch")
-        require(page.locator('.recap-day').count()==7 and page.locator('.recap-data tbody tr').count()==7,
+        require(page.locator('.recap-day').count()==7 and page.locator('.listening-recap .recap-data tbody tr').count()==7,
                 "Recap activity chart/table did not change together")
         require(page.evaluate("document.activeElement?.dataset?.period")=="7",
                 "Recap date selection lost keyboard focus")
+        require(page.locator('[aria-labelledby="taste-evolution-heading"]').get_attribute("data-days")=="7",
+                "Taste Evolution did not follow the selected recap period")
+        require(page.locator('.taste-evolution-table tbody tr').count()==2 and
+                "Record choices in both periods" in page.locator('#taste-evolution-summary').inner_text(),
+                "Taste Evolution did not disclose missing comparison evidence")
+        require(page.locator('#evolution-artists-heading').count()==1 and
+                "Identify artists in both periods" in page.locator('[aria-labelledby="evolution-artists-heading"]').inner_text(),
+                "Taste Evolution invented artist overlap without previous evidence")
+        require(page.locator('#evolution-genres-heading').count()==1 and
+                "Genre details available" in page.locator('[aria-labelledby="evolution-genres-heading"]').inner_text(),
+                "Taste Evolution omitted genre coverage")
+
+
         page.locator('[data-action="recap-period"][data-period="all"]').click()
         page.locator('[data-action="recap-artist"]').first.click()
         require(page.locator('#journal-search').input_value() != "" and
@@ -1326,6 +1616,49 @@ def check_choice_keyboard_focus(browser, base):
             const s=JSON.parse(localStorage.getItem('aftertone:session:v1'));
             return s.history.length===1 && s.favorites.length===1 && !!s.history[0].title;
         }"""),"Journal browsing changed decisions or failed to retain title metadata")
+        # Mission progress must follow the existing reversible choice state.
+        page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        require('1/5' in page.locator('#active-mission-status').inner_text(),
+                'Selected goal did not follow the listener into discovery')
+        page.locator('.mission-context [data-action="open-missions"]').focus()
+        page.keyboard.press("Enter")
+        require(page.evaluate("document.activeElement?.id")=="missions-heading",
+                'Change goal did not focus the missions heading')
+        # Change goal navigates to the same selected mission. Re-selecting
+        # it must be idempotent, not an accidental clear on repeated activation.
+        selected=page.locator('[data-action="mission-select"][data-value="five-choices"]')
+        require(selected.get_attribute("aria-pressed")=="true",
+                "Change goal unexpectedly cleared the active mission")
+        selected.focus()
+        page.keyboard.press("Enter")
+        require(selected.get_attribute("aria-pressed")=="true",
+                "Repeated selection unexpectedly deselected the active mission")
+        # Retain the real pointer click regression from the Firefox failure.
+        # Assert destination and selection before attempting keyboard focus.
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('#active-mission-status').wait_for(state="visible",timeout=TIMEOUT)
+        require('1/5' in page.locator('#active-mission-status').inner_text(),
+                "Returning to Discovery lost selected mission progress")
+        page.locator('.mission-context [data-action="mission-dismiss"]').focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#active-mission-status').count()==0 and
+                page.evaluate("document.activeElement?.dataset?.action")=="open-missions" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Clear goal changed progress or failed to restore focus')
+        page.locator('.mission-context [data-action="open-missions"]').click()
+        page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('#listening-card [data-action="undo"]').click()
+        page.wait_for_function("""() => JSON.parse(
+            localStorage.getItem('aftertone:session:v1')).history.length===0""",timeout=TIMEOUT)
+        require('0/5' in page.locator('#active-mission-status').inner_text(),
+                'Discovery mission context did not update after Undo')
+        page.locator('#main-nav [data-view="taste"]').click()
+        require('Five discoveries · 0/5' in page.locator('#mission-status').inner_text() and
+                page.locator('[data-mission-id="five-choices"] progress').get_attribute("value")=="0",
+                'Undo did not reverse mission progress or preserve tab-only goal')
+        page.locator('[data-action="mission-select"][data-value="none"]').click()
         require(not errors, "Browser exception during keyboard decision flow: "+"; ".join(errors))
         print(f"PASS {label}: Pass/Undo/Keep preserve keyboard context without reload")
     except Exception:
@@ -1688,6 +2021,27 @@ def check_collection_search_recovery(browser, base):
         require(page.evaluate("""() => JSON.parse(
             localStorage.getItem('aftertone:session:v1')).favorites.length""")==1,
             "Collection search changed the user's saved favorites")
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        artist=page.locator('.track-tile .tile-body > p').first.inner_text()
+        link=page.locator('.track-tile [data-action="saved-artist-search"]').first
+        link.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#music-search').input_value()==artist and
+                page.evaluate("document.activeElement?.id")=="music-search",
+                "Saved artist shortcut did not prepare an editable focused search")
+        require(page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Saved artist shortcut started audio or changed saved state")
+        page.locator('#music-search').fill("Fixture")
+        page.locator('#music-search').press("Enter")
+        page.wait_for_function("""() => document.querySelector('#music-search')?.value==='Fixture'""",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="collection"]').click()
+        require(page.locator('#collection-search').input_value()=="Fixture" and
+                page.locator('#sort-select').input_value()=="artist" and
+                page.locator('.collection-grid .track-tile').count()==1,
+                "Artist search shortcut lost collection browsing state")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Artist search navigation changed saved progress")
         require(not errors,"Collection filter browser exception: "+"; ".join(errors))
         print(f"PASS {label}: empty search recovery, counts, sort focus, no lost favorites")
     except Exception:
@@ -2597,23 +2951,67 @@ def check_swipe_pointer_safety(browser, base, width):
 
     def anchor(from_right=False):
         card=page.locator("#listening-card")
+        # A neutral drag removes its inline transform, then CSS transitions the
+        # card back to rest. Wait for that transition before sampling a point;
+        # otherwise a point found under the moving card can be stale by the
+        # time Playwright sends pointerdown.
+        page.wait_for_function("""() => {
+          const card=document.querySelector('#listening-card');
+          if(!card || card.classList.contains('dragging')) return false;
+          const value=getComputedStyle(card).transform;
+          if(value==='none') return true;
+          const m=new DOMMatrixReadOnly(value);
+          return Math.abs(m.m41)<.5 && Math.abs(m.m42)<.5 &&
+            Math.abs(m.a-1)<.01 && Math.abs(m.d-1)<.01 &&
+            Math.abs(m.b)<.01 && Math.abs(m.c)<.01;
+        }""",timeout=TIMEOUT)
         card.scroll_into_view_if_needed(timeout=TIMEOUT)
-        # After a neutral drag, CSS briefly animates the card back to rest.
-        # Probe the actual element under several well-inset points instead of
-        # blindly clicking a stale box edge during that transition.
+        # Optional session controls can make the card taller than a short
+        # phone viewport, so sample the visible card area instead of assuming
+        # a handful of fixed offsets from its top will include safe text.
         found=page.evaluate("""(fromRight) => {
           const card=document.querySelector('#listening-card');
           const r=card.getBoundingClientRect();
-          const xs=fromRight?[r.right-45,r.right-65,r.right-30]:
-                              [r.left+45,r.left+65,r.left+30];
-          const ys=[r.top+85,r.top+115,r.top+180,r.top+240,r.top+45];
-          for(const y of ys) {
-            if(y<35 || y>innerHeight-95)continue;
+          // Prefer the non-interactive side margin of the record visual. On a
+          // short phone viewport, arbitrary card sampling can land on the
+          // title and select text instead of exercising the swipe gesture.
+          const visual=card.querySelector('.record-visual');
+          const visualRect=visual?.getBoundingClientRect();
+          if(visualRect && visualRect.width>48 && visualRect.height>48) {
+            const x=fromRight?visualRect.right-18:visualRect.left+18;
+            for(const fraction of [.5,.35,.65]) {
+              const y=visualRect.top+visualRect.height*fraction;
+              if(x<5 || x>innerWidth-5 || y<35 || y>innerHeight-35)continue;
+              const hit=document.elementFromPoint(x,y);
+              if(card.contains(hit) &&
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
+                return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
+            }
+          }
+          const xs=fromRight
+            ? [r.right-45,r.right-65,r.right-30,r.left+r.width*.68,r.left+r.width*.5]
+            : [r.left+45,r.left+65,r.left+30,r.left+r.width*.32,r.left+r.width*.5];
+          const ys=[];
+          const top=Math.max(r.top+18,35);
+          const bottom=Math.min(r.bottom-18,innerHeight-35);
+          if(bottom>=top) {
+            for(const fraction of [.12,.22,.32,.42,.52,.62,.72,.82,.92])
+              ys.push(top+(bottom-top)*fraction);
+          }
+          const identity=card.querySelector('.track-identity p');
+          const identityRect=identity?.getBoundingClientRect();
+          if(identityRect && identityRect.width && identityRect.height &&
+             identityRect.bottom>=35 && identityRect.top<=innerHeight-35)
+            ys.push(identityRect.top+identityRect.height/2);
+          // Keep the original probes as a fallback for alternate card layouts.
+          ys.push(r.top+85,r.top+115,r.top+180,r.top+240,r.top+45);
+          for(const y of [...new Set(ys.map(Math.round))]) {
+            if(y<35 || y>innerHeight-35)continue;
             for(const x of xs) {
               if(x<5 || x>innerWidth-5)continue;
               const hit=document.elementFromPoint(x,y);
               if(card.contains(hit) &&
-                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable]'))
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
                 return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
             }
           }
@@ -2698,8 +3096,11 @@ def check_swipe_pointer_safety(browser, base, width):
         require(not page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging') || Boolean(card.style.transform)"),
             "Vertical scroll gesture left stale swipe animation")
+        page.evaluate("window.getSelection()?.removeAllRanges()")
         drag(59,0)
         require(progress()==before,"Below-threshold horizontal drag rated a song")
+        require(page.evaluate("() => !window.getSelection() || window.getSelection().isCollapsed"),
+                "Horizontal card movement selected track text")
 
         # Cancel a genuine, primary mouse drag by simulating a browser pointer
         # cancellation (as happens when the OS takes over touch scrolling).
@@ -2711,6 +3112,9 @@ def check_swipe_pointer_safety(browser, base, width):
         }""")
         page.mouse.move(x,y)
         page.mouse.down()
+        require(page.locator("#listening-card").evaluate(
+            "(card)=>card.classList.contains('swipe-pending')"),
+            "Primary pointerdown did not activate the swipe selection guard")
         page.mouse.move(x+105,y,steps=6)
         require(page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging')"),
@@ -2723,8 +3127,8 @@ def check_swipe_pointer_safety(browser, base, width):
         page.mouse.up()
         require(progress()==before,"Canceled drag recorded a listening vote")
         require(page.locator("#listening-card").evaluate(
-            "(card)=>!card.classList.contains('dragging') && !card.style.transform"),
-            "Pointer cancellation left a transformed card")
+            "(card)=>!card.classList.contains('dragging') && !card.classList.contains('swipe-pending') && !card.style.transform"),
+            "Pointer cancellation left a transformed card or selection guard")
 
         # Pointer capture keeps the release reliable even just outside the
         # card's right edge, while still counting exactly one intentional Keep.
@@ -4565,6 +4969,26 @@ def check_collection_preview_a11y_and_timeupdate(browser, base):
         page.locator('[data-action="saved-playback-stop"]').click()
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==snapshot,
                 'Saved playback or Smart Mix changed progress')
+        require(page.locator('.rediscovery-plan').count()==3 and
+                page.locator('[data-rediscovery="unfamiliar-keeps"]').is_disabled(),
+                'Rediscovery invented unfamiliar evidence')
+        first_keeps=page.locator('[data-rediscovery="first-keeps"]')
+        first_keeps.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("""() => document.querySelector('#saved-playback-toggle')?.textContent==='Pause'""",timeout=TIMEOUT)
+        require(page.locator('#saved-playback-title').inner_text()=='Fixture Melody 01' and
+                'First Keeps · 1 of 10' in page.locator('#saved-playback-status').inner_text(),
+                'Rediscovery did not honor bounded saved order')
+        page.locator('#saved-playback-next').click()
+        page.wait_for_function("""() => document.querySelector('#saved-playback-title')?.textContent==='Fixture Melody 02' &&
+          document.querySelector('#saved-playback-toggle')?.textContent==='Pause'""",timeout=TIMEOUT)
+        page.locator('[data-action="saved-playback-stop"]').click()
+        require(page.evaluate("document.activeElement?.dataset?.rediscovery")=="first-keeps" and
+                not page.locator('#saved-playback-panel').is_visible(),
+                'Rediscovery stop did not restore focus or close player')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==snapshot,
+                'Rediscovery playback manufactured choices or changed saved songs')
+
         
         # Pending browser playback should announce Cancel, then restore Listen
         # after a second activation without affecting saved history.
@@ -6083,6 +6507,12 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
               return {history:s.history||[],favorites:s.favorites||[]};
             }""")
         before=choices()
+        require(page.locator('#session-recap-metrics').is_hidden(),"Recap was not opt-in")
+        page.locator('#session-recap-toggle').focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#session-recap-metrics').is_visible() and
+                page.evaluate("document.activeElement?.id")=="session-recap-toggle",
+                "Recap start lost focus")
         original=page.locator("#listening-card").get_attribute("aria-label")
         mode=page.locator('#preview-mode')
         require(mode.get_attribute("aria-pressed")=="true","Continuous listening default changed")
@@ -6117,7 +6547,61 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
                 page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
                 "Revisiting started audio or lost focus")
         require(choices()==before,"Neutral navigation recorded a choice")
+        require(page.locator('#session-recap-automatic').inner_text()=="0" and
+                page.locator('#session-recap-next').inner_text()=="1",
+                "Recap conflated single preview/revisit with automatic completion or explicit Next")
         mode.click()
+        # Exercise the real controller at the finite budget boundary using
+        # the same synthetic media/provider fixtures as the quota test.
+        budget=page.locator('#preview-budget')
+        require(budget.input_value()=="0","Default automatic preview budget is not unlimited")
+        budget.select_option("5")
+        require(page.locator('#stage-play').get_attribute("aria-label")=="Play preview",
+                "Selecting a budget unexpectedly started playback")
+        page.locator("#stage-play").click()
+        for completed in range(1,6):
+            page.wait_for_function("""() =>
+              document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+            """,timeout=TIMEOUT)
+            current_song=page.locator("#listening-card").get_attribute("aria-label")
+            # Actual automatic track replacement must not steal focus from
+            # song-independent recap or goal controls.
+            auxiliary=page.locator('#session-recap-reset') if completed%2 else page.locator('.mission-context [data-action="open-missions"]')
+            auxiliary.focus()
+            page.evaluate("""() => {
+              const audio=document.querySelector('#player');
+              audio.currentTime=22;
+              audio.dispatchEvent(new Event('timeupdate'));
+            }""")
+            if completed<5:
+                page.wait_for_function("""previous =>
+                  document.querySelector('#listening-card')?.getAttribute('aria-label')!==previous &&
+                  document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+                """,arg=current_song,timeout=TIMEOUT)
+                require(f"{completed} of 5" in page.locator('#preview-budget-status').inner_text(),
+                        "Completed clip budget failed to advance exactly once")
+            else:
+                require(page.locator("#listening-card").get_attribute("aria-label")==current_song and
+                        page.locator("#stop-session").is_hidden() and
+                        "Limit reached" in page.locator('#preview-budget-status').inner_text(),
+                        "Fifth completed clip did not hold the final unrated song")
+            require(auxiliary.evaluate("(element) => document.activeElement===element"),
+                    "Automatic preview completion lost auxiliary control focus")
+        require(choices()==before,"Automatic preview budget manufactured votes")
+        require(page.locator('#session-recap-automatic').inner_text()=="5" and
+                page.locator('#session-recap-keeps').inner_text()=="0" and
+                page.locator('#session-recap-passes').inner_text()=="0",
+                "Recap did not distinguish five automatic completions from votes")
+        page.locator("#stage-play").click()
+        page.wait_for_function("""() =>
+          document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+        """,timeout=TIMEOUT)
+        require("0 of 5" in page.locator('#preview-budget-status').inner_text(),
+                "Manual restart did not reset the preview count")
+        page.locator("#stop-session").click()
+        budget.select_option("0")
+        require("Unlimited" in page.locator('#preview-budget-status').inner_text() and choices()==before,
+                "Returning to unlimited modified choices")
         page.locator("#stage-play").click()
         page.wait_for_function("""() =>
           document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
@@ -6155,6 +6639,19 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
         require(page.locator("#listening-card").get_attribute("aria-label")==second,
                 "Deliberate Retry Preview changed the selected song")
         require(choices()==after,"Retrying a quota-limited preview recorded an unintended vote")
+        require(page.locator('#session-recap-passes').inner_text()=="1" and
+                page.locator('#session-recap-unavailable').inner_text()=="0",
+                "Recap counted failed playback or missed the committed Pass")
+        page.locator('#listening-card [data-action="undo"]').click()
+        page.wait_for_function("""() => document.querySelector('#session-recap-passes')?.textContent==='0'""",timeout=TIMEOUT)
+        require(choices()==before,"Undo did not restore original decisions")
+        page.locator('#session-recap-reset').click()
+        require(page.locator('#session-recap-automatic').inner_text()=="0" and
+                page.locator('#session-recap-next').inner_text()=="0" and choices()==before,
+                "Recap reset changed saved decisions or retained counters")
+        page.locator('#session-recap-toggle').click()
+        require(page.locator('#session-recap-metrics').is_hidden() and choices()==before,
+                "Recap opt-out did not discard the counters")
         require(not errors,"Autoplay quota browser errors: "+"; ".join(errors))
         print(f"PASS {label}: quota stops autoplay, holds next song and permits deliberate retry")
     except Exception:

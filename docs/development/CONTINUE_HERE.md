@@ -1,3 +1,119 @@
+## December 11 — navigation CI repair
+
+- Exact head `f1d7d41` failed [48718703206](https://github.com/MasynNay/aftertone/actions/runs/48718703206): 620/621 Node tests passed; browser steps skipped. The navigation test expected an inline reduced-motion query after navigation was changed to use the centralized immediate-scroll helper. Updated the assertion to require immediate navigation and retain the helper's reduced-motion check in `1210219`. No runtime change. Fresh exact-head CI required; prior Firefox mission focus failure is not yet verified resolved. No deployment or live-provider testing.
+
+## December 9 — backup protection checkpoint
+
+- Prior exact #131 head `8d75392d9420cedb781f0b9139523a19a0390207` passed [48367711257](https://github.com/MasynNay/aftertone/actions/runs/48367711257) (Node/build, Chromium, Firefox; deploy skipped).
+- Continued `integration/taste-map-v013`: backup module `921e832`, controller `e38e28a`, Node tests `3433cc4`, browser regression `a9017c6`. Snapshot affected storage keys before confirmation; reject stale snapshot without writes; verify whole profile after writes and rollback; avoid untouched-key rollback writes. Five Node regressions and browser Storage quota injection verify unchanged keys, visible feedback, focus and retry. No backup format change. Fresh CI required; local full checkout/testing not performed.
+- Future proposals: backup confidence check, portable collection audit, cross-tab protection, accessibility expansion and redacted provider health dashboard. Native localStorage does not supply atomic cross-tab transactions; stale preflight reduces but cannot eliminate race risk. Physical-device checks, live provider and permissions #2/#3/#126 remain unresolved. No release, main or Keystoria changes.
+
+## December 9 — catalog recovery regression
+
+Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
+
+## December 9 — candidate stabilization checkpoint
+
+- Prior #131 head `6fc179dc6934e8af796543cf5084be677cbd752f` passed [48218755401](https://github.com/MasynNay/aftertone/actions/runs/48218755401) (Node/build, Chromium, Firefox; deploy skipped). 
+- Continued `integration/taste-map-v013` with runtime `bc2d8d8`, browser `30ee205` and Node regression `ee46dde`: preserve exact visible recap/mission focus during automatic track change, keep Sound DNA explanation open on same-view redraw, suppress initial preview prewarm during editable artist shortcut navigation. Fresh [48357354514](https://github.com/MasynNay/aftertone/actions/runs/48357354514) started; check latest head CI before review. Local full checkout not performed.
+- All older PRs #121/#122/#126/#127–#130 remain open; #122 reports mergeable false, #131 reports mergeable true. #126 is separate rights documentation/outreach, not authorization. Main remains `7f09b5f`. Review matrix maps the consolidation and pending manual gates. Freeze candidate scope except fixes/tests; five ranked post-candidate proposals recorded. No release, physical device or live provider permission verification, or Keystoria changes.
+
+## December 8 — saved artist shortcut regression follow-up
+
+- [48218546507](https://github.com/MasynNay/aftertone/actions/runs/48218546507) on `c0b1def` reported 595/606 Node tests passing. The shortcut introduced a Collection render dependency on optional challenge context in existing fixtures, and accessibility tests matched the old navigation signature literally. Added empty defaults to the view in `f336643`, preserved navigation focus and drawer assertions with the new optional settings in `617c6fd`/`e14f422`, and added a missing-context regression in `36de455`. Fresh exact-head CI required. Do not consider the corrected candidate verified until the entire suite and both browsers pass.
+
+## December 8 — artist discovery shortcut checkpoint
+
+- Prior #131 head `46336b4c96635685b3f027dd735920bc4698ce6c` passed [48216595676](https://github.com/MasynNay/aftertone/actions/runs/48216595676), including Node/build and Chromium/Firefox. Deployment skipped.
+- Continued `integration/taste-map-v013`: model/test/controller/view/style/browser commits `beb3729`–`c0b1def`. Collection artist shortcut validates saved identity and known metadata, opens editable search draft, suppresses navigation top-up, reuses normal form and focus handling. No new preference seed or autoplay; collection filters/sort preserved. Two Node tests and browser scenario; fresh CI required. Local full checkout/test not performed.
+- Release acceptance matrix updated with verified recap baseline and current candidate gates. Future proposals: artist workspace, period comparison, session aggregate export, collection health, pathways. Stop expanding the candidate until fresh validation and review. #126 rights outreach, live provider and physical devices unresolved. No release/main/Keystoria changes.
+
+## December 8 — session recap validation follow-up
+
+- [48216388356](https://github.com/MasynNay/aftertone/actions/runs/48216388356) on `c47b20d` failed two existing structural Node assertions: the ordinary skip branch now uses braces and records the optional recap event, and verified storage now reconciles recap choices before returning. Corrected assertions in `3cd42ce` and `c688887` to explicitly enforce shared-challenge isolation and successful storage before recap changes. Added memoized DOM/state identity check in `a75f4d5` to avoid repeatedly recalculating counters on unchanged playback timeupdates. Fresh CI required; no browser evidence from failed run.
+
+## December 8 — session recap checkpoint
+
+- Prior #131 head `f8737e777e2a42a160553ab0e043d11c6e6aa392` passed [48214763587](https://github.com/MasynNay/aftertone/actions/runs/48214763587) (Node/build, Chromium and Firefox; deployment skipped).
+- Continued `integration/taste-map-v013`: recap model/test/controller/view/style/browser commits `8de8d9c`–`c47b20d`. Explicit Start/Reset, in-memory counters, independent automatic preview budget, committed Keep/Pass reconciliation, no shared challenge counting or audio duration inference. Three Node tests and actual browser scenario for five completed automatic clips, neutral Next, Pass, Undo, reset and opt-out. Fresh CI required. Local full checkout/testing not performed.
+- Release acceptance matrix documents outstanding gates. Future proposals: aggregate session review, exploration pathways, artist jump, period comparison and offline-safe progress center. #126 rights outreach remains separate; live-provider permission and real-device checks unresolved. No release, main or Keystoria changes.
+
+## December 8 — mission context checkpoint
+
+- Prior #131 head `2c67248e11bae19b0fe5b124a709bdc8bb75211f` passed [48209852189](https://github.com/MasynNay/aftertone/actions/runs/48209852189) (Node/build, Chromium and Firefox; deploy skipped), verifying Discovery Missions and existing consolidated features.
+- Continued `integration/taste-map-v013`: commits `4866188`–`c044b3f` connect optional goal selection to ordinary Discovery, outside the swipe surface, with explicit context eligibility, blind-safe aggregate counts, hidden shared-challenge panel and accessible Change/Clear controls. Added one Node view regression and browser assertions for focus, opt-out, unchanged storage and live Undo progress. Fresh combined CI required; local full checkout/tests not performed.
+- Future proposals: session recap, voluntary exploration pathways, quick period comparisons, saved artist/genre discovery links and explicit release acceptance matrix. #126 rights outreach remains separate; real-device and live-provider permission checks unresolved. No release, main or Keystoria changes.
+
+## December 8 — Discovery Missions checkpoint
+
+- Prior #131 head `a43b21f6e11427265ed8eccee0863bbe9c9475b2` passed [48107194159](https://github.com/MasynNay/aftertone/actions/runs/48107194159) (Node/build, Chromium and Firefox; deploy skipped). Rediscovery and its scoped pagination correction are verified together.
+- Continued `integration/taste-map-v013`: model/test/controller/view/style/browser/integration commits `c0f2548`–`b0d2ba3`; actual Undo browser regression `5a9a6e5`. Four optional goals, UTC today/7-day period, distinct latest ordinary-discovery evidence, context and metadata disclosure, tab-only selection, focus preservation and progress reversal. No storage schema changes, new provider traffic or playback automation. Fresh CI required. No local full checkout/test performed.
+- Future roadmap slices: mission pathways, context chip, session recap, time capsule, comparison studio and release acceptance matrix. #126 rights outreach remains separate; physical-device/live provider/permission checks remain unresolved. No release, main or Keystoria changes.
+
+## December 8 — Rediscovery validation follow-up
+
+- [48106894795](https://github.com/MasynNay/aftertone/actions/runs/48106894795) on `fdb5a4a`: 595 of 596 Node tests passed; one existing pagination assertion searched all rendered HTML for an early song title, now intentionally shown by Rediscovery. Scoped that assertion to actual `track-tile` articles in `fce8ebc`, retaining the original counts and page membership checks. Fresh CI required; no browser result for the failed run.
+
+## December 8 — Rediscovery checkpoint
+
+- Prior #131 head `ff7c4f528ca85400500ee0e73e0d18a93e9fe7f4` passed [48102991364](https://github.com/MasynNay/aftertone/actions/runs/48102991364) (Node/build, Chromium, Firefox; deployment skipped). This verifies performance, preview limits, swipe changes and existing Taste Map together.
+- Continued `integration/taste-map-v013`: Rediscovery model, tests, controller, view, CSS, browser and copy commits `d2fa0ee`–`fdb5a4a`. Three bounded plans reuse existing saved audio-preview queue. No new persistence or tracking; explicitly not a last-played model. Stop returns focus to the initiating Rediscovery button; repeat defaults off for that queue. Four Node tests plus browser assertions for keyboard start, saved order, bound, neutral next, stop focus and byte-for-byte unchanged stored progress. Fresh CI required. Local full-repository execution not performed.
+- Roadmap now includes missions, session recap, time capsule, artist rotation, listening rituals and notes as proposals only. #126 rights outreach remains separate; no live provider/device/permission verification, release, main or Keystoria changes.
+
+## December 8 — performance/session integration checkpoint
+
+- Prior #131 head `70861434bd6c6289c7179e979bb4ce4653146c07` passed [48082039325](https://github.com/MasynNay/aftertone/actions/runs/48082039325) (Node/build, Chromium and Firefox; deploy skipped), including navigation, UTC drilldown and narrow viewport assertions. Original #121/#122 standalone CI also passed [46191823986](https://github.com/MasynNay/aftertone/actions/runs/46191823986) and [46297146564](https://github.com/MasynNay/aftertone/actions/runs/46297146564).
+- Continued `integration/taste-map-v013` / [#131](https://github.com/MasynNay/aftertone/pull/131). Ported #121 runtime/tests (commits `070ee3c`–`db9f9a1`), #122 runtime/tests (`0b3d866`–`11cb523`) using exact matching hunks plus manual reconciliation of imports/render arguments; preserved journalDate, section focus and all newer panels. Added real-controller synthetic five-preview browser assertion `d108895`. Fresh combined CI required. Original independent PRs remain open; do not merge duplicate changes separately. #126 is still independent. Local full-repo execution not performed.
+- Future ideas: rediscovery queue, discovery missions, operation-count/device benchmark report, session summary and accessible quick actions. Live Deezer playback, written permissions and physical-device review remain unresolved; no release, main or Keystoria changes.
+
+## December 8 — integrated navigation and drilldown checkpoint
+
+- Prior #131 head `246e2af` passed [47990227378](https://github.com/MasynNay/aftertone/actions/runs/47990227378) including Node/build, Chromium, Firefox; deploy skipped. Standalone #130 corrected run [47989903434](https://github.com/MasynNay/aftertone/actions/runs/47989903434) also passed.
+- Continued branch `integration/taste-map-v013` with implementation `6b92470`, `fbc481a`, `8be8e46`, `28dacba`, `f154eaa`; regression commits `8dd594e`, `bee6382`, `cce0f8b`. Seven-target navigator moves focus/scroll without rerendering; trail drilldown applies UTC date/path to the full journal, labels scope honestly and supports clearing date only. Shared date key, no persistence changes. Added Node date/filter/paging and markup tests plus keyboard/320px browser assertions; current CI pending. No local full-repository testing performed.
+- Next: confirm expanded CI, fix failures, review #131 as consolidated candidate (not a published v0.13 release), then consider date-range explorer/aggregate export. Other PRs #121/#122/#126 remain independent. #2/#3 live provider and rights verification and physical-device checks remain open. No main/release/Keystoria changes.
+
+## December 7 — Integrated Taste Map checkpoint
+
+- Draft [PR #131](https://github.com/MasynNay/aftertone/pull/131), branch `integration/taste-map-v013`, based on #127 verified head `842d9ae` with models/tests/views from #128, #129 and #130. Runtime/test head `e9ccbe69e64f28a2a26b3adb16b84cfdc8996918`. Reconciled shared views, CSS and browser assertions, preserved each independent regression suite and added two combined tests. No main changes or release.
+- #130 full CI [47989225698](https://github.com/MasynNay/aftertone/actions/runs/47989225698) failed Chromium because `.recap-data tbody tr` counted both recap and Sound DNA tables. Node/build passed. Scoped selector to `.listening-recap .recap-data tbody tr` on #130 at `5a302f5` and integration branch; fresh CI required. #128 and #129 had passed independently; integration is not verified until current full combined CI passes.
+- Retained the individual roadmap notes below as historical checkpoints. Next: combined CI, fix failures, choose consolidated review path, then improve Taste Map navigation and journal drilldown. #121/#122/#126 remain separate; no live-provider, rights or real-device acceptance established. Local full-repository testing not performed. Keystoria untouched.
+
+## December 7 — Sound DNA checkpoint
+
+- Independent branch `feature/sound-dna-evidence`, draft [PR #130](https://github.com/MasynNay/aftertone/pull/130), main base `7f09b5f`. Implementation/test head `258cd4c64f6f8b7bd1dd4608fd799234a3e040b4`. Model uses distinct deliberate choices, normalized historical/catalog labels, bounded top-five lists, explicit coverage, route/context separation and no fabricated data. Responsive cards and native calculation disclosure. Seven Node regression tests plus browser assertions; check current CI before marking ready. Local full-repository testing not performed.
+- Prior PR #129 head `b15aa8f` passed [47979900874](https://github.com/MasynNay/aftertone/actions/runs/47979900874), including Node/build and Chromium/Firefox; PR #128 head `5f1d87e` passed [47977483707](https://github.com/MasynNay/aftertone/actions/runs/47977483707). PR descriptions record the evidence. All are independent unmerged branches; plan a dedicated integration review, preserving each feature and reconciling views/CSS/browser smoke/docs, then run combined full CI. No release or changes to main/Keystoria.
+- New roadmap proposals: privacy-safe Sound DNA export, time capsule, Taste Map navigation, rediscovery queue, missions and redacted provider diagnostics. No provider permissions or physical-device/live playback verification; keep #2/#3 open.
+
+## December 7 — Discovery Trails feature checkpoint
+
+- Independent branch `feature/discovery-trails`, draft [PR #129](https://github.com/MasynNay/aftertone/pull/129), base `7f09b5f`. Code/test head `5381c5cae3c344cdbc5a6a0ee241ac15904e178f`. Derives consecutive recorded-choice groups from the existing journal path classification and UTC dates; unknown dates never imply continuity. Latest eight groups/five recent entries bounded, accurate omitted counts, escaped metadata, native details keyboard interaction. No persistence/provider changes.
+- Five new Node tests and Chromium/Firefox smoke assertions cover route/date boundaries, unknown timestamps, metadata precedence, bounded rendering, HTML escaping, native keyboard expansion and unchanged local progress. Check fresh CI before marking ready. Local full-repository npm execution not performed during this session.
+- Prior Taste Evolution head `5f1d87e` in PR #128 passed [47977483707](https://github.com/MasynNay/aftertone/actions/runs/47977483707), including Node/build and both browser suites. PR #128 and #129 remain separate; resolve overlapping view/browser/docs edits when integrating. Future Trail Explorer, Discovery Missions, Rediscovery, Sound DNA, Taste Twins and Hidden Gems documented as proposals. Real-provider/device and permission gates remain open. No release or Keystoria changes.
+
+## December 7 — Taste Evolution expansion checkpoint
+
+- Initial PR #128 head `27ed152f4d300d649cb9517a9bcb4739dc2c0605` passed [47976527551](https://github.com/MasynNay/aftertone/actions/runs/47976527551) (Node/build, Chromium, Firefox; deployment skipped). Continued same branch. Commits `2c415f1`, `588f860`, `4a212e1`, `1030a3e` extend the comparison with artist overlap, current/previous-only artists, genre Keep/choice counts and metadata coverage; bounded six genre rows, escaped labels and no invented lifetime discovery. New Node/browser regressions require fresh CI. No persistence/network/provider changes.
+- Future Sound DNA, Discovery Trails, Music Time Machine, Personal Festivals and Annual Recap proposals recorded in roadmap. Actual live-provider access, permissions and physical-device acceptance remain open. Keep draft pending current-head tests; no release or Keystoria changes.
+
+## December 7 — Taste Evolution feature checkpoint
+
+- Branch `feature/taste-evolution-comparison`, draft [PR #128](https://github.com/MasynNay/aftertone/pull/128), base `7f09b5f`. Implementation/test commits `eb26a1b`, `f706636`, `af874b1`, `4c7709f`. Compare adjacent UTC calendar windows; 7-day selection compares two weeks, 30-day/All history compares two 30-day windows. Current day partial, no invented activity, explicit missing/low evidence. Existing session schema unchanged.
+- Browser smoke asserts selected recap period updates comparison and one-sided evidence is disclosed; existing storage-neutrality assertion remains. Node regressions cover boundaries, normalization and accessible markup. Local git ls-remote failed DNS; Node 22.16.0/npm 10.9.2 available but full checkout unavailable. Check latest PR workflow before marking ready; real device/provider checks and rights issues #2/#3 remain open.
+- PR #127 final previous head passed [47975037396](https://github.com/MasynNay/aftertone/actions/runs/47975037396), including Node/build and both browser suites. Leave separate PRs unmerged; reconcile overlapping docs and browser-test edits during review. No release, no Keystoria modifications.
+
+## December 7 follow-up — static API contract and future product exploration
+
+- Earlier PR #127 head `4ca488e` passed Actions [47885953933](https://github.com/MasynNay/aftertone/actions/runs/47885953933). Continued on the existing branch instead of opening an overlapping adapter PR: implementation `45bd213`, tests `80ea56f`. Pre-aborted static requests now reject before routing; explicit signal overrides and cancellation reasons are covered, and the health test reads the package version. Expanded CI must be checked separately.
+- Added proposed post-v0.12 product exploration to the roadmap (diagnostics, collection lab, discovery trails, taste evolution, quests, Duels seasons and portable challenge packs). These are proposals, not implemented milestones. Rights and real-device acceptance remain gates.
+- Local Node v22.16.0/npm 10.9.2 available, but git ls-remote failed to resolve github.com. Full local checkout/npm checks unavailable. No release or Keystoria changes.
+
+## Latest engineering checkpoint — December 7, 2026
+
+- Current `main` before this focused fix: `7f09b5fbfa2dff2e272aff14ad0de93ec9bb48bf`. The public static adapter's `/api/health` payload still returned `version: 0.10.1` although `package.json` and the only published release identify v0.11.0. Updated the health response to `0.11.0` and added a Node regression checking status, application name, version and `static-deezer` mode.
+- Work is on `fix/static-health-version-20261207`; CI evidence is pending until the PR workflow runs. Local npm/Node and browser validation were not available through the GitHub connector; do not claim them. This metadata correction does not test live Deezer playback or provider/media permissions. Keep issues #2 and #3 open.
+- Existing PR #126 documents the Deezer permission question and product-specific outreach packet; its PR workflow [47617807534](https://github.com/MasynNay/aftertone/actions/runs/47617807534) passed Node/build plus Chromium and Firefox smoke. It does not obtain approval. Existing PRs #121/#122 remain open and should be reviewed independently.
+- No release was initiated. Keystoria was not accessed or modified.
+
 ## Latest verified state — December 5, 2026
 
 - Current `main` is `fcd879acc89273fe1b49ec0a94c8a80267ded08e` (`docs: record successful Aftertone deployment verification`).

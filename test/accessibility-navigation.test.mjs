@@ -22,11 +22,13 @@ test('screen-reader navigation announces a named section without live-reading th
 });
 test('app navigation exposes the current view and moves keyboard focus to its content',()=>{
   assert.match(main,/button\.setAttribute\('aria-current',active\?'page':'false'\)/);
-  const go=main.match(/function goTo\(nextView\) \{([\s\S]*?)\n\}/)?.[1];
+  const go=main.match(/function goTo\(nextView,\{deferTopUp=false\}=\{\}\) \{([\s\S]*?)\n\}/)?.[1];
   assert.ok(go);
   assert.match(go,/render\(\);[\s\S]*main\.focus\(\{preventScroll:true\}\)/);
   assert.match(go,/main\.focus\(\{preventScroll:true\}\)/);
-  assert.match(go,/prefers-reduced-motion: reduce/);
+  // Navigation must finish immediately so focus and scroll do not race.
+  assert.match(go,/window\.scrollTo\(\{ top: 0, behavior: motionSafeScroll\(true\) \}\)/);
+  assert.match(main,/function motionSafeScroll\([^)]*\)[\s\S]*?prefers-reduced-motion: reduce/);
 });
 test('modal focus stays inside and returns to the original opener on close',()=>{
   assert.match(main,/let modalReturnFocus = null/);
@@ -62,7 +64,7 @@ test('only same-song listening controls regain focus through card redraws',()=>{
   assert.match(render,/!replacement\.closest\('\[hidden\], \[inert\]'\)/);
   assert.match(render,/replacement\.getClientRects\(\)\.length/);
   assert.match(render,/replacement\.focus\(\{preventScroll:true\}\)/);
-  const go=main.slice(main.indexOf('function goTo(nextView)'),main.indexOf('function render()'));
+  const go=main.slice(main.indexOf('function goTo(nextView,{deferTopUp=false}={})'),main.indexOf('function render()'));
   assert.match(go,/view = nextView;[\s\S]*?render\(\);[\s\S]*?main\.focus\(\{preventScroll:true\}\)/);
 });
 
@@ -71,7 +73,7 @@ test('discovery paths keep their focused option instead of jumping to Play',()=>
   assert.match(render,/focusedOldControl\?\.matches\?\.\('\.discovery-paths \.path-option\[data-path\]'\)/);
   assert.match(render,/\['familiar','balanced','explore'\]\.includes\(focusedOldControl\.dataset\.path\)/);
   assert.match(render,/replacement\.focus\(\{preventScroll:true\}\)/);
-  const change=main.slice(main.indexOf('function changeDiscoveryPath('),main.indexOf('function motionSafeScroll()'));
+  const change=main.slice(main.indexOf('function changeDiscoveryPath('),main.indexOf('function motionSafeScroll('));
   assert.doesNotMatch(change,/focusDiscoveryRecovery\(\)|main\.focus\(\{preventScroll:true\}\)/);
   assert.match(change,/void loadMore\(state\.genre,false,true\)/);
   assert.match(change,/stopContinuous\(\)/);
@@ -107,9 +109,12 @@ test('phone music controls expose touch-friendly sizes without hiding six naviga
 });
 
 test('scripted scroll targets obey the user reduced-motion preference',()=>{
-  assert.match(main,/function motionSafeScroll\(\) \{\s*return matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth';/);
-  assert.equal((main.match(/scrollIntoView\(\{behavior:motionSafeScroll\(\)/g)||[]).length,4,
-    'Search, listening passport, Duels and Achievement Cabinet must use the motion-aware helper');
+  assert.match(main,/function motionSafeScroll\(immediate=false\) \{[\s\S]*?return immediate\?'instant':matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth';/);
+  const scriptedScrolls=main.split('\n').filter(line=>line.includes('scrollIntoView('));
+  assert.ok(scriptedScrolls.length>=6,'Expected all original and new navigation scroll targets');
+  for(const line of scriptedScrolls)assert.match(line,/scrollIntoView\(\{behavior:motionSafeScroll\((?:true)?\)/,line);
+  assert.match(main,/target\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
+  assert.match(main,/\$\('#journal-page-status'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
   assert.match(main,/\$\('#achievement-heading'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(\)/);
   assert.doesNotMatch(main,/scrollIntoView\(\{behavior:'smooth'/,
     'Do not force smooth scrolling when the OS requests reduced motion');
@@ -133,10 +138,16 @@ test('Keep, Pass and Undo restore focus after replacing the decision controls',(
 test('backup restoration never strands focus on a hidden picker or silently loses feedback',()=>{
   assert.match(main,/function announceProgressBackup\(message\) \{/);
   assert.match(main,/let progressRestoreBusy=false/);
-  assert.match(main,/if \(progressRestoreBusy\) return/);
-  assert.match(main,/if \(restoreButton\) restoreButton\.disabled=true/);
+  assert.match(main,/if \(progressRestoreBusy\|\|view!=='collection'\) return/);
+  assert.match(main,/if\(button\)button\.disabled=progressRestoreBusy/);
   assert.match(main,/Restore canceled\. Your existing progress was not changed/);
-  assert.match(main,/if \(view==='collection'\) action\.focus\(\{preventScroll:true\}\)/);
+  const focus=main.slice(main.indexOf('function restoreBackupFocus('),main.indexOf('function announceProgressBackup('));
+  assert.match(focus,/if\(view!=='collection'\|\|epoch!==progressBackupEpoch\|\|modal\)return/);
+  assert.match(focus,/active===main\|\|active\.id===pickerId\|\|active===action/);
+  assert.match(focus,/if\(action&&!action\.disabled&&stranded&&!action\.closest\('\[hidden\], \[inert\]'\)\)/);
+  assert.match(focus,/action\.focus\(\{preventScroll:true\}\)/);
+  assert.match(main,/restoreBackupFocus\('check-progress','progress-check-file',epoch\)/);
+  assert.match(main,/restoreBackupFocus\('restore-progress','progress-backup-file',epoch\)/);
 });
 
 
@@ -159,7 +170,7 @@ test('mobile Filters dismissal, search submission, and navigation always synchro
   assert.match(helper,/focus\(\{preventScroll:true\}\)/);
   assert.match(main,/case 'close-mobile-filters': return setMobileFiltersOpen\(false,'toggle'\)/);
   assert.match(main,/setMobileFiltersOpen\(!opened,'close'\)/);
-  const go=main.slice(main.indexOf('function goTo(nextView)'),main.indexOf('function render()'));
+  const go=main.slice(main.indexOf('function goTo(nextView,{deferTopUp=false}={})'),main.indexOf('function render()'));
   assert.match(go,/setMobileFiltersOpen\(false\)/);
   const submit=main.slice(main.indexOf("document.addEventListener('submit'"),main.indexOf("document.addEventListener('input'"));
   assert.match(submit,/setMobileFiltersOpen\(false\)/);
@@ -173,7 +184,7 @@ test('mobile Filters dismissal, search submission, and navigation always synchro
 
 test('mobile Filters temporarily behave as a focused dialog and unwind on desktop resize',()=>{
   const helper=main.slice(main.indexOf("function setMobileFiltersOpen("),
-    main.indexOf("function goTo(nextView)"));
+    main.indexOf("function goTo(nextView,{deferTopUp=false}={})"));
   assert.match(helper,/side\.setAttribute\('role','dialog'\)/);
   assert.match(helper,/side\.setAttribute\('aria-modal','true'\)/);
   assert.match(helper,/side\.removeAttribute\('aria-modal'\)/);
@@ -224,4 +235,29 @@ test('swipe gestures record decisions only for a primary pointer on the original
     'Rebuilding the active card must invalidate a pending drag');
   assert.match(css,/touch-action: pan-y/,
     'Vertical touch scrolling must remain native');
+});
+
+test('song-independent auxiliary controls restore only visible same-view targets after redraw',()=>{
+  const render=main.slice(main.indexOf('function render()'),main.indexOf('function renderModal()'));
+  assert.match(render,/view==='discover'&&main.contains\(focusedOldControl\)/);
+  for(const selector of ['#session-recap-toggle','#session-recap-reset','.mission-context [data-action="open-missions"]','.mission-context [data-action="mission-dismiss"]'])
+    assert.ok(render.includes(selector),selector);
+  assert.match(render,/if\(discoveryAuxSelector&&view==='discover'&&!modal&&!challengeIds.length&&/);
+  assert.match(render,/main.querySelector\(discoveryAuxSelector\)/);
+  assert.match(render,/replacement.open=dnaMethodOpen/);
+  assert.match(render,/dnaMethod&&view==='taste'/);
+});
+test('artist draft navigation suppresses both top-up and preview prewarm during the initial render',()=>{
+  const go=main.slice(main.indexOf('function goTo(nextView,'),main.indexOf('function render()'));
+  assert.match(go,/deferDiscoveryPrewarm=deferTopUp;\s*try \{render\(\);\} finally \{deferDiscoveryPrewarm=false;\}/);
+  assert.match(go,/!deferTopUp\)maybeTopUp\(\)/);
+  assert.match(main,/current && !deferDiscoveryPrewarm\) prewarm\(current\)/);
+  assert.match(main,/goTo\('discover',\{deferTopUp:true\}\)/);
+});
+
+test('mission navigation uses immediate scroll and explicit clear rather than toggling on repeated selection',()=>{
+  assert.match(main,/window\.scrollTo\(\{ top: 0, behavior: motionSafeScroll\(true\) \}\)/);
+  assert.match(main,/\$\('#missions-heading'\)\?\.scrollIntoView\(\{behavior:motionSafeScroll\(true\)/);
+  assert.match(main,/activeMission=value==='none'\?'':value;/);
+  assert.doesNotMatch(main,/activeMission===value\?'':value/);
 });
