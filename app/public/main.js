@@ -298,6 +298,7 @@ let collectionGenre = 'all'; // Browse-only facet; never persisted or included i
 let collectionMood = 'all';
 let collectionPage = 1; // Browsing position stays in this tab, not in backup data.
 let collectionRecoveryFlight=null,collectionRecoveryMessage='';
+let progressRestoreBusy=false,progressBackupMessage='',progressBackupEpoch=0;
 const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
@@ -1467,7 +1468,10 @@ function focusMusicSearch(){
 function goTo(nextView,{deferTopUp=false}={}) {
   setThemeMenuOpen(false);
   if (!['discover', 'collection', 'taste', 'challenges', 'quiz', 'duels'].includes(nextView)) return;
-  if(nextView!=='collection')cancelCollectionRecovery();
+  if(nextView!=='collection'){
+    cancelCollectionRecovery();
+    if(view==='collection'){progressBackupEpoch++;progressBackupMessage='';}
+  }
   if (modal) closeModal();
   stopContinuous();
   const previousView=view;
@@ -1586,6 +1590,7 @@ function render() {
   switch (view) {
     case 'collection':
       main.innerHTML = pages.renderCollection();
+      syncProgressBackupControls();
       // The view clamps stale positions after deletions or collection changes.
       collectionPage=Number(main.querySelector('#collection-page-select')?.value||1);
       collectionGenre=main.querySelector('#collection-genre')?.value||'all';
@@ -2622,11 +2627,19 @@ async function recoverCollectionMetadata(returnFocus=false) {
 }
 
 /** Persistent action feedback stays available after the temporary toast fades. */
-function announceProgressBackup(message) {
+function syncProgressBackupControls() {
+  if(view!=='collection')return;
   const status=$('#progress-backup-status');
-  if (!status) return;
-  status.hidden=false;
-  status.textContent=message;
+  if(status){status.hidden=!progressBackupMessage;status.textContent=progressBackupMessage;}
+  for(const action of ['backup-progress','check-progress','restore-progress']){
+    const button=main.querySelector('[data-action="'+action+'"]');
+    if(button)button.disabled=progressRestoreBusy;
+  }
+}
+function announceProgressBackup(message) {
+  if(view!=='collection')return;
+  progressBackupMessage=message;
+  syncProgressBackupControls();
 }
 
 /** The backup file contains only metadata and local choices, never audio. */
@@ -2653,26 +2666,25 @@ function downloadProgressBackup() {
     toast(message);
   }
 }
-let progressRestoreBusy=false;
 async function checkProgressBackupFile(file) {
   if(progressRestoreBusy||view!=='collection')return;
+  const epoch=progressBackupEpoch;
   progressRestoreBusy=true;
-  const button=$('[data-action="check-progress"]');
-  if(button)button.disabled=true;
+  syncProgressBackupControls();
   try {
     announceProgressBackup('Checking backup file without restoring…');
     if(file.size>BACKUP_MAX_BYTES)throw new Error('Backup must be smaller than 4 MB.');
     const content=await file.text();
-    if(view!=='collection')return;
+    if(view!=='collection'||epoch!==progressBackupEpoch)return;
     const result=reviewProgressBackup(localStorage,content);
     announceProgressBackup(result.lines.join('\n'));
   }catch(error) {
-    if(view==='collection')announceProgressBackup((error.message||'Could not check backup.')+' Nothing was restored.');
+    if(view==='collection'&&epoch===progressBackupEpoch)announceProgressBackup((error.message||'Could not check backup.')+' Nothing was restored.');
   }finally {
     progressRestoreBusy=false;
+    syncProgressBackupControls();
     const action=$('[data-action="check-progress"]');
-    if(action&&view==='collection'){
-      action.disabled=false;
+    if(action&&view==='collection'&&epoch===progressBackupEpoch){
       if(document.activeElement===document.body||document.activeElement===action)
         action.focus({preventScroll:true});
     }
@@ -2680,17 +2692,18 @@ async function checkProgressBackupFile(file) {
 }
 async function importProgressBackupFile(file) {
   // File.text() is asynchronous. Guard against overlapping restore attempts.
-  if (progressRestoreBusy) return;
+  if (progressRestoreBusy||view!=='collection') return;
+  const epoch=progressBackupEpoch;
   const wasRecovering=Boolean(collectionRecoveryFlight);
   cancelCollectionRecovery();
   progressRestoreBusy=true;
   if(wasRecovering&&view==='collection')render();
-  const restoreButton=$('[data-action="restore-progress"]');
-  if (restoreButton) restoreButton.disabled=true;
+  syncProgressBackupControls();
   try {
     announceProgressBackup('Checking backup file…');
     if(file.size>BACKUP_MAX_BYTES)throw new Error('Backup must be smaller than 4 MB.');
     const content=await file.text();
+    if(view!=='collection'||epoch!==progressBackupEpoch)return;
     const incomingPlan=inspectProgressBackup(content);
     const expectedSnapshot=snapshotProgressForRestore(localStorage,incomingPlan);
     const preview=incomingPlan.summary;
@@ -2735,18 +2748,19 @@ async function importProgressBackupFile(file) {
     stopAudio();
     window.location.reload(); // Rehydrate the existing app from the validated saved state.
   } catch(error) {
+    if(view!=='collection'||epoch!==progressBackupEpoch)return;
     const message=error.message || 'Could not restore backup. Check your current saved progress.';
     announceProgressBackup(message);
     toast(message);
   } finally {
     progressRestoreBusy=false;
+    syncProgressBackupControls();
     // The file picker itself is hidden. Return keyboard focus to a real
     // visible button after cancel, validation failure or confirmation.
     const action=$('[data-action="restore-progress"]');
-    if (action) {
-      action.disabled=false;
-      if (view==='collection') action.focus({preventScroll:true});
-    }
+    if(action&&view==='collection'&&epoch===progressBackupEpoch&&
+       (document.activeElement===document.body||document.activeElement===action))
+      action.focus({preventScroll:true});
   }
 }
 
@@ -3267,7 +3281,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'export-json': return exportLibrary('json');
     case 'export-csv': return exportLibrary('csv');
-    case 'backup-progress': return downloadProgressBackup();
+    case 'backup-progress': if(!progressRestoreBusy)return downloadProgressBackup();return;
     case 'check-progress': if(!progressRestoreBusy)return $('#progress-check-file')?.click();return;
     case 'restore-progress': if(!progressRestoreBusy)return $('#progress-backup-file')?.click();return;
     case 'share-challenge': return shareChallenge();
