@@ -1,0 +1,6 @@
+## Discovery Atlas prototype — December 11, 2026
+
+Independent draft feature branch, based on the integrated candidate, not part of the release candidate. Taste Map gains an artist–genre evidence explorer built only from retained distinct Keep/Pass decisions. Shows metadata coverage, total observed connections, up to 16 ranked connections and up to three recent choices per connection. Known history labels take precedence over catalog fallback; unknown labels are excluded rather than invented. Native expandable cards, theme-token styling and section navigation; no new data storage, recommendation changes, provider requests or similarity claims.
+
+Three model/view regressions plus expanded navigation and dedicated synthetic Chromium/Firefox coverage test bounded results, normalized labels, escaped metadata, missing data, Undo, keyboard disclosure and 320px layout. Fresh CI required. Next: optional period filter, evidence-backed genre routes, explicit saved-artist search drafts, and an accessible graph paired with the existing textual evidence. These are proposed extensions, not implemented. Merge only after the integrated release candidate and this feature have independently passed their applicable gates.
+
