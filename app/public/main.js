@@ -1389,8 +1389,10 @@ function changeDiscoveryPath(mode) {
 /** JavaScript-triggered scrolling must honor reduced-motion preferences too.
  * CSS media rules alone cannot override a JavaScript-requested smooth scroll.
  */
-function motionSafeScroll() {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+function motionSafeScroll(immediate=false) {
+  // Focused navigation must land synchronously; competing animated scrolls
+  // can move the next target during pointer activation (notably Firefox).
+  return immediate?'instant':matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 
 /** Keep the small-screen settings panel and its accessible toggle in sync.
@@ -1476,7 +1478,7 @@ function goTo(nextView,{deferTopUp=false}={}) {
   try {render();} finally {deferDiscoveryPrewarm=false;}
   // Moving focus to the named main landmark announces the destination once.
   main.focus({preventScroll:true});
-  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  window.scrollTo({ top: 0, behavior: motionSafeScroll(true) });
   if(nextView==='discover'&&previousView!=='discover'&&!challengeIds.length&&!deferTopUp)maybeTopUp();
 }
 
@@ -3031,7 +3033,7 @@ document.addEventListener('click', async (event) => {
       if(view!=='discover'||challengeIds.length||!main.contains(action))return;
       goTo('taste');
       $('#missions-heading')?.focus({preventScroll:true});
-      $('#missions-heading')?.scrollIntoView({behavior:motionSafeScroll(),block:'start'});
+      $('#missions-heading')?.scrollIntoView({behavior:motionSafeScroll(true),block:'start'});
       return;
     }
     case 'mission-dismiss': {
@@ -3046,7 +3048,7 @@ document.addEventListener('click', async (event) => {
       if(view!=='taste'||!main.contains(action))return;
       const kind=action.dataset.action,value=action.dataset.value;
       if(kind==='mission-period'&&MISSION_PERIODS.includes(value))missionPeriod=value;
-      else if(kind==='mission-select'&&(value==='none'||MISSION_IDS.includes(value)))activeMission=value==='none'||activeMission===value?'':value;
+      else if(kind==='mission-select'&&(value==='none'||MISSION_IDS.includes(value)))activeMission=value==='none'?'':value;
       else return;
       render();
       main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
