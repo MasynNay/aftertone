@@ -1530,7 +1530,21 @@ def check_choice_keyboard_focus(browser, base):
         page.keyboard.press("Enter")
         require(page.evaluate("document.activeElement?.id")=="missions-heading",
                 'Change goal did not focus the missions heading')
+        # Change goal navigates to the same selected mission. Re-selecting
+        # it must be idempotent, not an accidental clear on repeated activation.
+        selected=page.locator('[data-action="mission-select"][data-value="five-choices"]')
+        require(selected.get_attribute("aria-pressed")=="true",
+                "Change goal unexpectedly cleared the active mission")
+        selected.focus()
+        page.keyboard.press("Enter")
+        require(selected.get_attribute("aria-pressed")=="true",
+                "Repeated selection unexpectedly deselected the active mission")
+        # Retain the real pointer click regression from the Firefox failure.
+        # Assert destination and selection before attempting keyboard focus.
         page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('#active-mission-status').wait_for(state="visible",timeout=TIMEOUT)
+        require('1/5' in page.locator('#active-mission-status').inner_text(),
+                "Returning to Discovery lost selected mission progress")
         page.locator('.mission-context [data-action="mission-dismiss"]').focus()
         page.keyboard.press("Enter")
         require(page.locator('#active-mission-status').count()==0 and
