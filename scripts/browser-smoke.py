@@ -1371,6 +1371,30 @@ def check_discovery_atlas(browser, base):
         require(card.evaluate("(el) => el.open") and
                 card.locator('.atlas-samples li').count()==2,
                 "Atlas disclosure is not keyboard operable")
+        network=page.locator('.atlas-network')
+        edge=page.locator('[data-action="atlas-edge"]')
+        require(network.count()==1 and network.locator('.atlas-edge').count()==1 and edge.count()==1,
+                "Atlas graph did not match observed artist–genre evidence")
+        require(network.get_attribute("aria-hidden")=="true" and edge.get_attribute("aria-pressed")=="false",
+                "Graph lacks native equivalent interaction")
+        edge.focus()
+        page.keyboard.press("Enter")
+        require(edge.get_attribute("aria-pressed")=="true" and
+                network.locator('.atlas-edge.is-selected').count()==1 and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-edge'"),
+                "Keyboard graph selection failed to highlight or preserve focus")
+        evidence=page.locator('#atlas-edge-evidence')
+        require('1 Keep · 1 Pass' in evidence.inner_text() and
+                'Both labels retained in history: 2' in evidence.inner_text() and
+                'Atlas Song B' in evidence.inner_text(),
+                "Selected graph evidence did not match recorded choices")
+        page.keyboard.press("Enter")
+        require(edge.get_attribute("aria-pressed")=="false" and
+                network.locator('.atlas-edge.is-selected').count()==0,
+                "Graph selection could not be cleared by keyboard")
+        edge.click()
+        require(edge.get_attribute("aria-pressed")=="true",
+                "Graph connection could not be selected by pointer")
         period=page.locator('[data-action="atlas-period"][data-value="7"]')
         period.focus()
         page.keyboard.press("Enter")
@@ -1380,12 +1404,17 @@ def check_discovery_atlas(browser, base):
         require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
                 '1 Keep · 0 Pass' in card.inner_text(),
                 "Atlas week included the ten-day-old decision")
+        require(edge.get_attribute("aria-pressed")=="false" and
+                network.locator('.atlas-edge.is-selected').count()==0,
+                "Graph selection leaked into a changed date window")
         direction=page.locator('[data-action="atlas-direction"][data-value="pass"]')
         direction.focus()
         page.keyboard.press("Enter")
         require('0 of 1 retained choices' in page.locator('#atlas-coverage').inner_text() and
                 card.count()==0 and direction.get_attribute("aria-pressed")=="true",
                 "Atlas Pass filter invented a connection from unknown metadata")
+        require(network.count()==0 and edge.count()==0,
+                "Graph invented an edge for an empty selection")
         page.locator('[data-action="atlas-period"][data-value="30"]').click()
         require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
                 '0 Keep · 1 Pass' in card.inner_text(),
