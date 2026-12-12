@@ -1,3 +1,19 @@
+## Evidence network — December 12, 2026
+
+Exact prior feature head `b06048b` passed [48933444037](https://github.com/MasynNay/aftertone/actions/runs/48933444037), including Node/build, Chromium, Firefox and screenshot artifacts. The previously failing mixed shared-challenge skip/Pass scenario passed in that run; the cause of the earlier timeout remains unconfirmed. The release candidate `bd84437` remains independently verified and unchanged.
+
+Added a bounded bipartite artist–genre network (up to eight ranked observed connections), shared nodes, count-weighted lines and native connection-selection controls. The accessible evidence region reports actual Keep/Pass totals, recent decision titles and whether both labels came from retained history or required catalog fallback. No inferred acoustic similarity, new provider requests or saved-data writes. Date/direction changes reset graph selection; the existing sixteen-connection expandable evidence list remains available. Three additional model/view regressions and expanded shared Chromium/Firefox tests cover graph limits, distinct namespaces, coordinates, metadata provenance, escaping, keyboard/pointer parity, selection reset, empty results and narrow-screen layout. Fresh exact-head CI required.
+
+### Next roadmap increments
+
+1. **Connection history** — compare actual count and provenance changes in adjacent nonoverlapping UTC windows; no claims about unrecorded listening.
+2. **Genre bridge explorer** — display artists that share observed genre labels and disclose each pair's evidence; no artist-similarity scores.
+3. **Atlas journey builder** — explicit opt-in sequence of editable artist/genre search drafts, with preview playback controlled by the listener and no provider request until submission.
+4. **Retrospective export** — preview locally generated aggregate statistics with explicit inclusion controls, no raw track identifiers or automatic upload.
+5. **Accessibility and performance gate** — test enlarged text, mobile layout, keyboard traversal, high-contrast themes, and large synthetic histories with bounded rendering. Add genuine screen-reader and physical-device checks before release.
+
+The above increments are proposals, not shipped features. The feature stays on its own draft branch pending fresh CI and release review. Physical-device and music-provider authorization gates remain outstanding.
+
 ## Date and decision lenses — December 11, 2026
 
 The independent release candidate `bd84437` passed [48870042228](https://github.com/MasynNay/aftertone/actions/runs/48870042228) (Node/build, Chromium and Firefox). Atlas prototype `999fad5` passed 624 Node tests, build, Chromium and its Firefox Atlas checks in [48870443225](https://github.com/MasynNay/aftertone/actions/runs/48870443225), but the later shared challenge mixed-skip-and-Pass scenario timed out waiting for the finished view. The full feature run failed; the timeout cause is not established. Keep the original shared preview regression intact.
