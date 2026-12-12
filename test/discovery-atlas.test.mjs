@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discoveryAtlas,ATLAS_PAIR_LIMIT,ATLAS_SAMPLE_LIMIT} from '../app/src/discovery-atlas.mjs';
+import {discoveryAtlas,atlasEvidenceGraph,ATLAS_GRAPH_LIMIT,ATLAS_PAIR_LIMIT,ATLAS_SAMPLE_LIMIT} from '../app/src/discovery-atlas.mjs';
 import {createViews} from '../app/public/views.js';
 import {createInitialState,restoreLastChoice} from '../app/src/taste.mjs';
 const e=(id,extra={})=>({id,action:'like',artist:'Beyoncé',genre:'Póp',title:'Song '+id,...extra});
@@ -63,5 +63,45 @@ test('atlas filters render their own selected state without changing journal or 
  assert.match(markup,/1 choices · 0 Keep · 1 Pass/);
  assert.match(markup,/data-action="recap-period" data-period="all" aria-pressed="true"/);
  assert.match(markup,/data-action="journal-filter" data-filter="like" aria-pressed="true"/);
+ assert.equal(JSON.stringify(state),before);
+});
+
+test('graph groups only observed edges, shares nodes, and exposes label provenance',()=>{
+ const history=[e('a',{artist:'Artist A',genre:'Rock'}),e('b',{artist:'Artist A',genre:'Jazz'}),e('c',{artist:'Artist B',genre:'Rock'}),e('d',{artist:'Artist A',genre:'unknown',action:'pass'}),e('missing',{artist:'unknown',genre:'unknown'})];
+ const model=discoveryAtlas(history,[{id:'d',artist:'Wrong Artist',genre:'Rock'}]);
+ const before=JSON.stringify(model),key=model.rows[0].key;
+ const graph=atlasEvidenceGraph(model,key);
+ assert.equal(graph.left.length,2);assert.equal(graph.right.length,2);assert.equal(graph.edges.length,3);
+ assert.equal(graph.represented,4);assert.equal(graph.selected.total,2);
+ assert.equal(graph.selected.historyLabels,1);assert.equal(graph.selected.catalogLabels,1);
+ assert.equal(graph.edges.filter(x=>x.selected).length,1);
+ assert.ok(graph.edges.every(x=>Number.isFinite(x.y1)&&Number.isFinite(x.y2)&&x.width>=2&&x.width<=6));
+ assert.equal(graph.edges[0].y1,graph.edges.find(x=>x.genre==='Jazz').y1);
+ assert.equal(graph.edges[0].y2,graph.edges.find(x=>x.artist==='Artist B').y2);
+ assert.equal(JSON.stringify(model),before);
+ assert.equal(atlasEvidenceGraph(model,'absent').selected,null);
+});
+test('graph cap and node namespaces are exact, with no invented edges or invalid coordinates',()=>{
+ const history=Array.from({length:25},(_,i)=>e('id'+i,{artist:'Name '+i,genre:'Name '+i}));
+ const model=discoveryAtlas(history),graph=atlasEvidenceGraph(model);
+ assert.equal(graph.edges.length,ATLAS_GRAPH_LIMIT);
+ assert.equal(graph.omitted,25-ATLAS_GRAPH_LIMIT);
+ assert.equal(graph.left.length,ATLAS_GRAPH_LIMIT);assert.equal(graph.right.length,ATLAS_GRAPH_LIMIT);
+ assert.equal(graph.represented,ATLAS_GRAPH_LIMIT);
+ assert.ok(graph.edges.every(edge=>edge.y1>=0&&edge.y1<=graph.height&&edge.y2>=0&&edge.y2<=graph.height));
+ assert.deepEqual(atlasEvidenceGraph(discoveryAtlas([])).edges,[]);
+});
+test('graph selection renders actual evidence with escaped labels and a native equivalent control',()=>{
+ const state={...createInitialState(),history:[e('a',{artist:'<Artist "A">',genre:'Rock',title:'<script>',action:'pass',at:Date.now()})]};
+ const model=discoveryAtlas(state.history),key=model.rows[0].key;
+ const args={state,catalog:[],current:null,allGenres:['all'],atlasSelectedKey:key};
+ const before=JSON.stringify(state),markup=createViews(args).renderTaste();
+ assert.match(markup,/class="atlas-network" aria-hidden="true" focusable="false"/);
+ assert.match(markup,/class="atlas-edge is-selected"/);
+ assert.match(markup,/data-action="atlas-edge" data-key="[^"]+" aria-pressed="true" aria-controls="atlas-edge-evidence"/);
+ assert.match(markup,/Both labels retained in history: 1; at least one label recovered from loaded catalog: 0/);
+ assert.match(markup,/&lt;script&gt;/);assert.doesNotMatch(markup,/<script>|<Artist /);
+ const filtered=createViews({...args,atlasDirection:'like'}).renderTaste();
+ assert.doesNotMatch(filtered,/class="atlas-network"|class="atlas-edge is-selected"/);
  assert.equal(JSON.stringify(state),before);
 });
