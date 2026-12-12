@@ -46,6 +46,7 @@ import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
+import {ATLAS_PERIODS,ATLAS_DIRECTIONS} from '/src/discovery-atlas.mjs';
 import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
 const main = document.querySelector('#main-content');
@@ -303,6 +304,7 @@ const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
 let missionPeriod='7',activeMission=''; // Optional tab-only goals, never persisted.
+let atlasPeriod='all',atlasDirection='all'; // Read-only Atlas filters, tab only.
 let recapPeriod='all'; // Read-only recap date range.
 let journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all'; // Read-only Taste Map browsing.
 // Undo for the most recent removal remains visible while this tab is open.
@@ -1569,7 +1571,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap,atlasPeriod,atlasDirection });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -3077,6 +3079,17 @@ document.addEventListener('click', async (event) => {
       if(view!=='taste'||!ACHIEVEMENT_FILTERS.includes(action.dataset.filter))return;
       achievementFilter=action.dataset.filter;render();
       main.querySelector('[data-action="achievement-filter"][data-filter="'+achievementFilter+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-period':
+    case 'atlas-direction': {
+      if(view!=='taste'||modal||!main.contains(action))return;
+      const kind=action.dataset.action,value=action.dataset.value;
+      if(kind==='atlas-period'&&ATLAS_PERIODS.includes(value))atlasPeriod=value;
+      else if(kind==='atlas-direction'&&ATLAS_DIRECTIONS.includes(value))atlasDirection=value;
+      else return;
+      render();
+      main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
       return;
     }
     case 'recap-period': {

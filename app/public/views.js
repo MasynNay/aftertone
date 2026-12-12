@@ -9,6 +9,7 @@ import {collectionInsights} from '../src/collection-insights.mjs';
 import {listeningRecap,tasteEvolution} from '../src/listening-recap.mjs';
 import {listeningJournal} from '../src/listening-journal.mjs';
 import {discoveryTrails} from '../src/discovery-trails.mjs';
+import {discoveryAtlas} from '../src/discovery-atlas.mjs';
 import {eligibleChallengeTracks,challengeLibraryPage,defaultChallengeDraft,reconcileChallengeDraft,MAX_CHALLENGE_TRACKS} from '../src/challenge-draft.mjs';
 import {PREVIEW_LIMITS,budgetLabel,previewBudget} from '../src/discovery/preview-budget.mjs';
 import {sessionRecapCounts} from '../src/discovery/session-recap.mjs';
@@ -28,12 +29,12 @@ import { html, plural, clamp, urlSafe, h32, shade, tag } from './view-utils.js';
  */
 export const TASTE_SECTIONS=Object.freeze([
   ['sound-dna-heading','Sound DNA'],['discovery-profile-heading','Recommendations'],
-  ['achievement-heading','Achievements'],['missions-heading','Discovery Missions'],['recap-heading','Listening Recap'],
+  ['discovery-atlas-heading','Discovery Atlas'],['achievement-heading','Achievements'],['missions-heading','Discovery Missions'],['recap-heading','Listening Recap'],
   ['taste-evolution-heading','Taste Evolution'],['discovery-trails-heading','Discovery Trails'],
   ['journal-heading','Listening Journal']
 ].map(row=>Object.freeze(row)));
 
-export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds=[], challengeResponses=[], challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='',sessionRecap=null }) {
+export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds=[], challengeResponses=[], challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='',sessionRecap=null,atlasPeriod='all',atlasDirection='all' }) {
   // One index per render avoids searching the full catalog for every saved
   // song. Keep the FIRST matching entry, matching the previous .find behavior.
   let byId=null;
@@ -555,6 +556,18 @@ function renderAchievements(){
 function tasteReturn(){
   return '<div class="taste-section-return"><button type="button" class="secondary-button" data-action="taste-section" data-target="taste-nav-heading">↑ Back to Taste Map navigation</button></div>';
 }
+function renderDiscoveryAtlas(){
+  const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+  return `<section class="panel discovery-atlas" aria-labelledby="discovery-atlas-heading">
+    <div class="panel-heading"><div><span class="eyebrow">FOLLOW YOUR MUSICAL CONNECTIONS</span><h2 id="discovery-atlas-heading" tabindex="-1">Discovery Atlas.</h2></div><span class="panel-accent" aria-hidden="true">✳</span></div>
+    <p class="journal-copy">Explore artist–genre connections in your retained Keep and Pass choices. These are observed labels, not proof of similarity between artists or a recommendation score. Known history details take priority over loaded catalog metadata.</p>
+    <div class="atlas-filter-grid"><div class="mission-controls" role="group" aria-label="Atlas period">${[['all','All time'],['7','Last 7 days (UTC)'],['30','Last 30 days (UTC)']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-period" data-value="${id}" aria-pressed="${model.period===id}">${label}</button>`).join('')}</div>
+    <div class="mission-controls" role="group" aria-label="Atlas decisions">${[['all','All choices'],['like','Keep only'],['pass','Pass only']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-direction" data-value="${id}" aria-pressed="${model.direction===id}">${label}</button>`).join('')}</div></div>
+    <p class="journal-copy">${model.from?`${html(model.from)} – ${html(model.to)} UTC · Today is incomplete. ${model.outside} choices outside the date window (including undated/future choices).`:'All retained dates, including undated choices.'} ${model.otherDirection} excluded by choice filter. ${model.undated} undated or future-dated choices in retained history.</p>
+    <p id="atlas-coverage" role="status" aria-live="polite" aria-atomic="true">${model.withBoth} of ${model.decisions} retained choices have both artist and genre details. Artist coverage: ${model.withArtist}/${model.decisions}; genre coverage: ${model.withGenre}/${model.decisions}. ${model.artists} identified artists · ${model.genres} identified genres.</p>
+    ${model.rows.length?`<p class="journal-copy">Showing ${model.rows.length} of ${model.totalPairs} observed connections, ranked by choice count. Expand a connection for up to three recent retained choices.</p><div class="atlas-connections">${model.rows.map(row=>`<details class="atlas-connection"><summary><strong>${html(row.artist)} <span aria-hidden="true">↔</span> <span class="sr-only"> and </span>${html(row.genre)}</strong><span>${row.total} choices · ${row.keeps} Keep · ${row.passes} Pass</span></summary><div class="atlas-meter" aria-hidden="true"><span style="width:${100*row.keeps/row.total}%"></span></div><ul class="atlas-samples">${row.samples.map(item=>`<li><strong>${item.action==='like'?'Keep':'Pass'}</strong> <span>${html(item.title||'Song details unavailable')}</span></li>`).join('')}</ul></details>`).join('')}</div>`:'<p class="empty-micro">No artist–genre connections yet for this selection. Change filters or make choices on songs with identified artist and genre details to build your atlas.</p>'}
+  </section>`;
+}
 function renderTaste() {
   const taste = computeTaste(state.history, catalog);
   const genres = taste.genres.filter(([, n]) => n > 0);
@@ -568,6 +581,8 @@ function renderTaste() {
   ${renderSoundDNA()}
   ${tasteReturn()}
   ${renderDiscoveryProfile()}
+  ${tasteReturn()}
+  ${renderDiscoveryAtlas()}
   ${tasteReturn()}
   ${renderAchievements()}
   ${tasteReturn()}

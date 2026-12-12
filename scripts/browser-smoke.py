@@ -1329,6 +1329,83 @@ def check_preview_recovery_keyboard(browser, base):
 
 
 
+def check_discovery_atlas(browser, base):
+    """Observed artist/genre evidence is readable, bounded and non-mutating."""
+    context=browser.new_context(viewport={"width":320,"height":740},
+                                service_workers="block")
+    origin=urlsplit(base).netloc
+    context.route("**/*",lambda route:route.continue_()
+                  if urlsplit(route.request.url).netloc==origin else route.abort())
+    context.route("https://api.deezer.com/**",mock_deezer)
+    page=context.new_page()
+    try:
+        page.goto(base+"/demo/",wait_until="load",timeout=TIMEOUT)
+        page.locator("#listening-card").wait_for(state="visible",timeout=TIMEOUT)
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():
+            close.first.click(timeout=TIMEOUT)
+        page.evaluate("""() => {
+            const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+            s.history=[
+                {id:'deezer:991',action:'like',artist:'Atlas Artist',genre:'Rock',title:'Atlas Song A',context:'discovery',at:Date.now()},
+                {id:'deezer:992',action:'pass',artist:'Atlas Artist',genre:'Rock',title:'Atlas Song B',context:'discovery',at:Date.now()-10*86400000},
+                {id:'deezer:993',action:'pass',artist:'Unknown artist',genre:'unknown',context:'discovery',at:Date.now()}
+            ];
+            s.favorites=[];s.savedTracks=[];
+            localStorage.setItem(key,JSON.stringify(s));
+        }""")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():
+            close.first.click(timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        page.locator('#discovery-atlas-heading').wait_for(state="visible",timeout=TIMEOUT)
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
+                "Atlas invented missing evidence or lost known metadata")
+        card=page.locator('.atlas-connection')
+        require(card.count()==1 and '1 Keep · 1 Pass' in card.inner_text(),
+                "Atlas did not group the actual artist–genre connection")
+        card.locator('summary').focus()
+        page.keyboard.press("Enter")
+        require(card.evaluate("(el) => el.open") and
+                card.locator('.atlas-samples li').count()==2,
+                "Atlas disclosure is not keyboard operable")
+        period=page.locator('[data-action="atlas-period"][data-value="7"]')
+        period.focus()
+        page.keyboard.press("Enter")
+        require(period.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value==='7'"),
+                "Atlas date filter lost selection or keyboard focus")
+        require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                '1 Keep · 0 Pass' in card.inner_text(),
+                "Atlas week included the ten-day-old decision")
+        direction=page.locator('[data-action="atlas-direction"][data-value="pass"]')
+        direction.focus()
+        page.keyboard.press("Enter")
+        require('0 of 1 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                card.count()==0 and direction.get_attribute("aria-pressed")=="true",
+                "Atlas Pass filter invented a connection from unknown metadata")
+        page.locator('[data-action="atlas-period"][data-value="30"]').click()
+        require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                '0 Keep · 1 Pass' in card.inner_text(),
+                "Atlas month did not recover the actual older Pass")
+        require(page.locator('[data-action="recap-period"][data-period="all"]').get_attribute("aria-pressed")=="true" and
+                page.locator('[data-action="journal-filter"][data-filter="all"]').get_attribute("aria-pressed")=="true",
+                "Atlas filters leaked into other Taste Map views")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        page.locator('[data-action="atlas-period"][data-value="all"]').click()
+        require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
+                "Clearing Atlas filters lost evidence")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Atlas introduced narrow-screen overflow")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Atlas browsing changed retained choices")
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: evidence, keyboard and mobile fit")
+    finally:
+        context.close()
+
+
 def check_choice_keyboard_focus(browser, base):
     """Keep/Pass/Undo must not strand focus on a replaced listening card."""
     context=browser.new_context(viewport={"width":1024,"height":800},
@@ -1441,7 +1518,7 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
-        for target in ["sound-dna-heading","discovery-profile-heading","achievement-heading","missions-heading","recap-heading",
+        for target in ["sound-dna-heading","discovery-profile-heading","discovery-atlas-heading","achievement-heading","missions-heading","recap-heading",
                        "taste-evolution-heading","discovery-trails-heading","journal-heading"]:
             nav=page.locator(f'.taste-navigator [data-target="{target}"]')
             nav.focus()
@@ -6688,6 +6765,7 @@ def firefox_main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
             check_duels_keyboard_continuity(browser, base)
@@ -6755,6 +6833,7 @@ def main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
             check_duels_keyboard_continuity(browser, base)
