@@ -3447,3 +3447,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .atlas-meter{height:6px;background:var(--border);border-radius:999px;overflow:hidden;margin:6px 0;}
 .atlas-meter span{display:block;height:100%;background:var(--accent);}
 .atlas-samples{padding-inline-start:20px;display:grid;gap:6px;}
+
+.atlas-filter-grid{display:grid;gap:8px;margin-block:12px;min-width:0;}
+.atlas-filter-grid .secondary-button{white-space:normal;min-height:44px;overflow-wrap:anywhere;}
