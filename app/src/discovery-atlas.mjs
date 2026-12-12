@@ -8,6 +8,7 @@ export const ATLAS_PERIODS=Object.freeze(['all','7','30']);
 export const ATLAS_DIRECTIONS=Object.freeze(['all','like','pass']);
 export const ATLAS_PAIR_LIMIT=16;
 export const ATLAS_SAMPLE_LIMIT=3;
+export const ATLAS_GRAPH_LIMIT=8;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 export function discoveryAtlas(history=[],catalog=[],{period='all',direction='all',now=Date.now()}={}){
   const selectedPeriod=ATLAS_PERIODS.includes(period)?period:'all';
@@ -38,7 +39,8 @@ export function discoveryAtlas(history=[],catalog=[],{period='all',direction='al
     if(!a||!g)continue;
     withBoth++;
     const key=JSON.stringify([a,g]);
-    const row=pairs.get(key)||{artist:artistLabel,genre:genreLabel,keeps:0,passes:0,total:0,samples:[]};
+    const row=pairs.get(key)||{key,artistKey:a,genreKey:g,artist:artistLabel,genre:genreLabel,keeps:0,passes:0,total:0,historyLabels:0,catalogLabels:0,samples:[]};
+    row[knownArtist(artist)&&signalKey(genre)?'historyLabels':'catalogLabels']++;
     row[e.action==='like'?'keeps':'passes']++;row.total++;
     row.samples.unshift({title:clean(e.title,180)||clean(track?.title,180)||null,action:e.action});
     if(row.samples.length>ATLAS_SAMPLE_LIMIT)row.samples.pop();
@@ -51,4 +53,26 @@ export function discoveryAtlas(history=[],catalog=[],{period='all',direction='al
     to:cutoff===null?null:journalDateKey(clock,clock),
     withArtist,withGenre,withBoth,artists:artists.size,genres:genres.size,
     totalPairs:ranked.length,rows:ranked.slice(0,ATLAS_PAIR_LIMIT)};
+}
+
+/** A bounded bipartite network over observed artist/genre pairs. Separate
+ * namespaces keep identically named artists and genres distinct. Positions
+ * follow ranked evidence order, never imply similarity or distance. */
+export function atlasEvidenceGraph(model,selectedKey=''){
+  const rows=(model?.rows||[]).slice(0,ATLAS_GRAPH_LIMIT);
+  const artists=new Map(),genres=new Map();
+  for(const row of rows){
+    if(!artists.has(row.artistKey))artists.set(row.artistKey,{key:row.artistKey,label:row.artist});
+    if(!genres.has(row.genreKey))genres.set(row.genreKey,{key:row.genreKey,label:row.genre});
+  }
+  const height=Math.max(144,36+Math.max(artists.size,genres.size)*38);
+  const layout=map=>[...map.values()].map((node,index,all)=>({...node,y:all.length===1?height/2:32+index*(height-64)/(all.length-1)}));
+  const left=layout(artists),right=layout(genres);
+  const ly=new Map(left.map(n=>[n.key,n.y])),ry=new Map(right.map(n=>[n.key,n.y]));
+  const selected=rows.find(row=>row.key===selectedKey)||null;
+  const largest=Math.max(1,...rows.map(row=>row.total));
+  const edges=rows.map((row,index)=>({...row,index:index+1,y1:ly.get(row.artistKey),y2:ry.get(row.genreKey),
+    width:2+4*row.total/largest,selected:row.key===selected?.key}));
+  return {height,left,right,edges,selected,omitted:Math.max(0,(model?.totalPairs||0)-rows.length),
+    represented:rows.reduce((sum,row)=>sum+row.total,0)};
 }
