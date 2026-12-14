@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discoveryAtlas,atlasEvidenceGraph,ATLAS_GRAPH_LIMIT,ATLAS_PAIR_LIMIT,ATLAS_SAMPLE_LIMIT} from '../app/src/discovery-atlas.mjs';
+import {discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft,ATLAS_BRIDGE_GENRE_LIMIT,ATLAS_BRIDGE_ARTIST_LIMIT,ATLAS_GRAPH_LIMIT,ATLAS_PAIR_LIMIT,ATLAS_SAMPLE_LIMIT} from '../app/src/discovery-atlas.mjs';
 import {createViews} from '../app/public/views.js';
 import {createInitialState,restoreLastChoice} from '../app/src/taste.mjs';
 const e=(id,extra={})=>({id,action:'like',artist:'Beyoncé',genre:'Póp',title:'Song '+id,...extra});
@@ -103,5 +103,48 @@ test('graph selection renders actual evidence with escaped labels and a native e
  assert.match(markup,/&lt;script&gt;/);assert.doesNotMatch(markup,/<script>|<Artist /);
  const filtered=createViews({...args,atlasDirection:'like'}).renderTaste();
  assert.doesNotMatch(filtered,/class="atlas-network"|class="atlas-edge is-selected"/);
+ assert.equal(JSON.stringify(state),before);
+});
+
+test('genre bridges use all filtered pairs, not the truncated graph or evidence list',()=>{
+ const history=Array.from({length:20},(_,i)=>e('solo'+i,{artist:'Solo '+i,genre:'Genre '+i}));
+ for(let i=0;i<20;i++)history.push(e('extra'+i,{artist:'Solo '+i,genre:'Genre '+i}));
+ history.push(e('a',{artist:'Alpha',genre:'JAZZ',action:'like'}),e('b',{artist:'Beta',genre:'Jazz',action:'pass'}));
+ const before=JSON.stringify(history),model=discoveryAtlas(history),bridge=model.bridges.groups[0];
+ assert.equal(model.rows.length,16);assert.ok(!model.rows.some(row=>row.genreKey==='jazz'));
+ assert.equal(model.bridges.totalGenres,1);assert.equal(bridge.artistCount,2);assert.equal(bridge.total,2);
+ assert.equal(bridge.keeps,1);assert.equal(bridge.passes,1);assert.equal(bridge.key,'jazz');
+ assert.equal(atlasBridgeSearchDraft(model,'jazz','alpha'),'Alpha');
+ assert.equal(atlasBridgeSearchDraft(model,'jazz','missing'),'');
+ assert.equal(atlasBridgeSearchDraft(discoveryAtlas(history,[],{direction:'like'}),'jazz','alpha'),'');
+ assert.equal(JSON.stringify(history),before);
+});
+test('bridge genre and artist limits disclose full counts; unsafe and stale search drafts are refused',()=>{
+ const history=[];
+ for(let g=0;g<9;g++)for(let a=0;a<9;a++)history.push(e(g+':'+a,{genre:'Group '+g,artist:'Artist '+a}));
+ const model=discoveryAtlas(history);
+ assert.equal(model.bridges.totalGenres,9);assert.equal(model.bridges.groups.length,ATLAS_BRIDGE_GENRE_LIMIT);
+ assert.ok(model.bridges.groups.every(g=>g.artistCount===9&&g.total===9&&g.artists.length===ATLAS_BRIDGE_ARTIST_LIMIT));
+ const group=model.bridges.groups[0];
+ assert.equal(atlasBridgeSearchDraft(model,group.key,'artist 8'),'');
+ const invalid=discoveryAtlas([e('a',{artist:'A'.repeat(91)}),e('b',{artist:'Bad'+String.fromCharCode(10)+'Name'}),e('c',{artist:'Good'})]);
+ for(const row of invalid.bridges.groups[0].artists){
+  assert.equal(atlasBridgeSearchDraft(invalid,'pop',row.artistKey),row.artist==='Good'?'Good':'');
+ }
+});
+test('bridge controls render observed evidence, escape labels and hide search during shared challenges',()=>{
+ const state={...createInitialState(),history:[e('a',{artist:'<Alpha>',genre:'Rock',title:'<Track>'}),e('b',{artist:'Beta',genre:'Rock',action:'pass'})]};
+ const args={state,catalog:[],current:null,allGenres:['all'],atlasBridgeKey:'rock'};
+ const before=JSON.stringify(state),markup=createViews(args).renderTaste();
+ assert.match(markup,/data-action="atlas-bridge" data-key="rock" aria-pressed="true"/);
+ assert.match(markup,/Rock · 2 artists/);
+ assert.match(markup,/data-action="atlas-bridge-search" data-genre="rock"/);
+ assert.match(markup,/&lt;Alpha&gt;/);assert.match(markup,/&lt;Track&gt;/);
+ assert.doesNotMatch(markup,/<Alpha>|<Track>/);
+ const challenge=createViews({...args,challengeIds:['deezer:1']}).renderTaste();
+ assert.doesNotMatch(challenge,/data-action="atlas-bridge-search"/);
+ const filtered=createViews({...args,atlasDirection:'like'}).renderTaste();
+ assert.doesNotMatch(filtered,/data-action="atlas-bridge-search"/);
+ assert.match(filtered,/No shared genres in this selection yet/);
  assert.equal(JSON.stringify(state),before);
 });
