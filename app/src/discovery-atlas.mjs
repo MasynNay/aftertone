@@ -9,6 +9,8 @@ export const ATLAS_DIRECTIONS=Object.freeze(['all','like','pass']);
 export const ATLAS_PAIR_LIMIT=16;
 export const ATLAS_SAMPLE_LIMIT=3;
 export const ATLAS_GRAPH_LIMIT=8;
+export const ATLAS_BRIDGE_GENRE_LIMIT=6;
+export const ATLAS_BRIDGE_ARTIST_LIMIT=6;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 export function discoveryAtlas(history=[],catalog=[],{period='all',direction='all',now=Date.now()}={}){
   const selectedPeriod=ATLAS_PERIODS.includes(period)?period:'all';
@@ -52,7 +54,7 @@ export function discoveryAtlas(history=[],catalog=[],{period='all',direction='al
     from:cutoff===null?null:new Date(cutoff).toISOString().slice(0,10),
     to:cutoff===null?null:journalDateKey(clock,clock),
     withArtist,withGenre,withBoth,artists:artists.size,genres:genres.size,
-    totalPairs:ranked.length,rows:ranked.slice(0,ATLAS_PAIR_LIMIT)};
+    totalPairs:ranked.length,rows:ranked.slice(0,ATLAS_PAIR_LIMIT),bridges:buildGenreBridges(ranked)};
 }
 
 /** A bounded bipartite network over observed artist/genre pairs. Separate
@@ -75,4 +77,30 @@ export function atlasEvidenceGraph(model,selectedKey=''){
     width:2+4*row.total/largest,selected:row.key===selected?.key}));
   return {height,left,right,edges,selected,omitted:Math.max(0,(model?.totalPairs||0)-rows.length),
     represented:rows.reduce((sum,row)=>sum+row.total,0)};
+}
+
+/** Derive bridges from the complete filtered pair set, not the graph's
+ * display slice. A bridge is shared observed genre metadata, not similarity. */
+function buildGenreBridges(ranked){
+  const groups=new Map();
+  for(const row of ranked){
+    const group=groups.get(row.genreKey)||{key:row.genreKey,genre:row.genre,artists:[],total:0,keeps:0,passes:0};
+    group.artists.push(row);group.total+=row.total;group.keeps+=row.keeps;group.passes+=row.passes;
+    groups.set(row.genreKey,group);
+  }
+  const eligible=[...groups.values()].filter(group=>group.artists.length>=2)
+    .sort((a,b)=>b.artists.length-a.artists.length||b.total-a.total||a.genre.localeCompare(b.genre));
+  return {totalGenres:eligible.length,groups:eligible.slice(0,ATLAS_BRIDGE_GENRE_LIMIT).map(group=>({
+    ...group,artistCount:group.artists.length,artists:group.artists.slice(0,ATLAS_BRIDGE_ARTIST_LIMIT)
+  }))};
+}
+
+/** Validate against the current displayed bridge, not arbitrary DOM text.
+ * Never truncate a name into a different query or submit it automatically. */
+export function atlasBridgeSearchDraft(model,genreKey,artistKey){
+  if(typeof genreKey!=='string'||typeof artistKey!=='string')return '';
+  const row=model?.bridges?.groups.find(group=>group.key===genreKey)?.artists.find(item=>item.artistKey===artistKey);
+  const value=row?.artist;
+  return typeof value==='string'&&knownArtist(value)&&value.length<=90&&
+    !/[\u0000-\u001f\u007f]/.test(value)?value:'';
 }
