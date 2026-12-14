@@ -1,3 +1,20 @@
+## Genre Bridge Explorer — December 13, 2026
+
+Exact prior feature head `7012cb4` passed [49004671725](https://github.com/MasynNay/aftertone/actions/runs/49004671725): 629/629 Node tests, static build, Chromium, Firefox and screenshots. Integrated release head `bd84437` remains unchanged and independently green.
+
+Implemented a local, read-only Genre Bridge Explorer over the complete filtered set of observed artist–genre pairs (not just the graph or list display caps). Only genres with two or more identified artists qualify; up to six ranked genres and six artists per genre are displayed with full totals and explicit limits. Native selection controls show Keep/Pass counts, metadata provenance and recent evidence. Prepare search revalidates the selected artist against the current bridge, rejects unsafe/oversized names, and opens the existing editable Discover search draft with initial top-up/prewarm suppressed. No automatic query, audio or persistent change is intended. Search actions are unavailable during active shared challenges. Filters reset stale bridge selection.
+
+Three additional model/view regressions and expanded cross-browser scenarios cover connections beyond display limits, normalization, bounds, invalid/stale drafts, escaped metadata, shared challenge isolation, keyboard selection, narrow layout, no implicit query or playback and explicit submission. Fresh exact-head verification required.
+
+Next proposed milestones:
+- Connection History: compare adjacent UTC windows for a selected genre/artist with complete count denominators, no inferred listening time.
+- Journey Builder: opt-in ordered list of validated bridge artists, editable draft per stop, explicit search/play and a reversible tab-only plan.
+- Evidence continuity: preserve selected native disclosures and keyboard focus across same-view catalog refreshes; test filters that remove selected data.
+- Atlas performance: large synthetic histories and multiple theme/zoom checks, bounded DOM output and measured browser performance.
+- Retrospective: aggregate local export with coverage, preview and opt-in inclusion, no raw identifiers or automatic uploads.
+
+Physical-device testing and provider authorization remain separate release gates. Do not merge or deploy unverified feature changes.
+
 ## Evidence network — December 12, 2026
 
 Exact prior feature head `b06048b` passed [48933444037](https://github.com/MasynNay/aftertone/actions/runs/48933444037), including Node/build, Chromium, Firefox and screenshot artifacts. The previously failing mixed shared-challenge skip/Pass scenario passed in that run; the cause of the earlier timeout remains unconfirmed. The release candidate `bd84437` remains independently verified and unchanged.
