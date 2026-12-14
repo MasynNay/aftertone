@@ -46,7 +46,7 @@ import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
-import {ATLAS_PERIODS,ATLAS_DIRECTIONS} from '/src/discovery-atlas.mjs';
+import {ATLAS_PERIODS,ATLAS_DIRECTIONS,discoveryAtlas,atlasBridgeSearchDraft} from '/src/discovery-atlas.mjs';
 import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
 const main = document.querySelector('#main-content');
@@ -304,7 +304,7 @@ const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
 let missionPeriod='7',activeMission=''; // Optional tab-only goals, never persisted.
-let atlasPeriod='all',atlasDirection='all',atlasSelectedKey=''; // Read-only Atlas filters, tab only.
+let atlasPeriod='all',atlasDirection='all',atlasSelectedKey='',atlasBridgeKey=''; // Read-only Atlas filters, tab only.
 let recapPeriod='all'; // Read-only recap date range.
 let journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all'; // Read-only Taste Map browsing.
 // Undo for the most recent removal remains visible while this tab is open.
@@ -1571,7 +1571,7 @@ function render() {
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap,atlasPeriod,atlasDirection,atlasSelectedKey });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap,atlasPeriod,atlasDirection,atlasSelectedKey,atlasBridgeKey });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -3081,6 +3081,26 @@ document.addEventListener('click', async (event) => {
       main.querySelector('[data-action="achievement-filter"][data-filter="'+achievementFilter+'"]')?.focus({preventScroll:true});
       return;
     }
+    case 'atlas-bridge': {
+      if(view!=='taste'||modal||!main.contains(action)||!action.matches('.atlas-bridge-choice'))return;
+      const key=action.dataset.key;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      if(!model.bridges.groups.some(group=>group.key===key))return;
+      atlasBridgeKey=atlasBridgeKey===key?'':key;
+      render();
+      [...main.querySelectorAll('[data-action="atlas-bridge"]')].find(button=>button.dataset.key===key)?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-bridge-search': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.dataset.genre!==atlasBridgeKey)return;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      const draft=atlasBridgeSearchDraft(model,atlasBridgeKey,action.dataset.artist);
+      if(!draft)return;
+      searchDraft=draft;
+      goTo('discover',{deferTopUp:true});
+      focusMusicSearch();
+      return;
+    }
     case 'atlas-edge': {
       if(view!=='taste'||modal||!main.contains(action)||!action.matches('.atlas-edge-choice'))return;
       const key=action.dataset.key;
@@ -3099,7 +3119,7 @@ document.addEventListener('click', async (event) => {
       if(kind==='atlas-period'&&ATLAS_PERIODS.includes(value))atlasPeriod=value;
       else if(kind==='atlas-direction'&&ATLAS_DIRECTIONS.includes(value))atlasDirection=value;
       else return;
-      atlasSelectedKey=''; // Never carry a hidden connection into a different lens.
+      atlasSelectedKey=''; atlasBridgeKey=''; // Never carry hidden selections into a different lens.
       render();
       main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
       return;
