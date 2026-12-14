@@ -1430,7 +1430,69 @@ def check_discovery_atlas(browser, base):
                 "Atlas introduced narrow-screen overflow")
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
                 "Atlas browsing changed retained choices")
-        print(f"PASS discovery-atlas-{browser.browser_type.name}: evidence, keyboard and mobile fit")
+        require(page.locator('[data-action="atlas-bridge"]').count()==0,
+                "Single-artist genre incorrectly offered a bridge")
+        # Add a second observed artist, then test the real bridge-to-search
+        # workflow without disturbing the graph regression fixture above.
+        page.evaluate("""() => {
+            const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+            s.history.push({id:'deezer:994',action:'pass',artist:'Atlas Bridge Artist',
+                genre:'Rock',title:'Bridge Evidence',context:'discovery',at:Date.now()});
+            localStorage.setItem(key,JSON.stringify(s));
+        }""")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        page.locator("#listening-card").wait_for(state="visible",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        bridge=page.locator('[data-action="atlas-bridge"]')
+        require(bridge.count()==1 and '2 artists · 3 choices' in bridge.inner_text(),
+                "Bridge totals did not reflect the two observed artists")
+        bridge.focus()
+        page.keyboard.press("Enter")
+        evidence=page.locator('#atlas-bridge-evidence')
+        require(bridge.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-bridge'") and
+                'Bridge Evidence' in evidence.inner_text(),
+                "Bridge selection lost evidence or keyboard focus")
+        page.locator('[data-action="atlas-direction"][data-value="like"]').click()
+        require(bridge.count()==0 and page.locator('[data-action="atlas-bridge-search"]').count()==0,
+                "Bridge kept a stale artist after filtering")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        require(bridge.get_attribute("aria-pressed")=="false",
+                "Clearing filters unexpectedly restored a hidden bridge selection")
+        bridge.click()
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Bridge controls overflowed on a narrow screen")
+        # Desktop viewport for the explicit search handoff; mobile fit was
+        # tested above. Observe requests containing this unique draft.
+        page.set_viewport_size({"width":1024,"height":800})
+        queries=[]
+        def capture_bridge_request(request):
+            url=request.url.lower()
+            if 'atlas%20bridge%20artist' in url or 'atlas+bridge+artist' in url:
+                queries.append(request.url)
+        page.on("request",capture_bridge_request)
+        shortcut=page.get_by_role("button",name="Prepare search for Atlas Bridge Artist",exact=True)
+        shortcut.focus()
+        page.keyboard.press("Enter")
+        field=page.locator('#music-search')
+        require(field.input_value()=="Atlas Bridge Artist" and
+                page.evaluate("document.activeElement?.id==='music-search'"),
+                "Bridge did not prepare a focused editable artist search")
+        require("You are searching manually" not in page.locator('.path-explainer').inner_text() and
+                page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                not queries,
+                "Preparing a bridge search submitted a query or started audio")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Bridge navigation changed saved choices")
+        field.press("Enter")
+        page.wait_for_function("""() => document.querySelector('.path-explainer')?.textContent
+            .includes('You are searching manually')""",timeout=TIMEOUT)
+        require(field.input_value()=="Atlas Bridge Artist",
+                "Explicit submission discarded the bridge draft")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Submitting a bridge search created an unsolicited decision")
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridge evidence and explicit search")
     finally:
         context.close()
 
