@@ -47,7 +47,7 @@ import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
 import {ATLAS_PERIODS,ATLAS_DIRECTIONS,ATLAS_HISTORY_PERIODS,discoveryAtlas,atlasBridgeSearchDraft} from '/src/discovery-atlas.mjs';
-import {atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft} from '/src/atlas-journey.mjs';
+import {atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft,atlasJourneyExport} from '/src/atlas-journey.mjs';
 import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
 const main = document.querySelector('#main-content');
@@ -1517,6 +1517,7 @@ function render() {
   // Preserve open evidence and exact Atlas control focus across same-view
   // redraws, not across navigation. Never build selectors from user labels.
   const oldAtlas=view==='taste'?main.querySelector('.discovery-atlas'):null;
+  const atlasExportOpen=Boolean(oldAtlas?.querySelector('.atlas-journey-export')?.open);
   const atlasOpenKeys=new Set([...oldAtlas?.querySelectorAll('.atlas-connection[open]')||[]].map(el=>el.dataset.key));
   const atlasFocusedSummary=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('.atlas-connection summary')
     ? focusedOldControl.closest('.atlas-connection').dataset.key:null;
@@ -1700,6 +1701,8 @@ function render() {
   }
   if(oldAtlas&&view==='taste'){
     const replacement=main.querySelector('.discovery-atlas');
+    const exportDetails=replacement?.querySelector('.atlas-journey-export');
+    if(exportDetails)exportDetails.open=atlasExportOpen;
     const cards=[...replacement?.querySelectorAll('.atlas-connection')||[]];
     for(const card of cards)card.open=atlasOpenKeys.has(card.dataset.key);
     if(!modal){
@@ -3125,6 +3128,7 @@ document.addEventListener('click', async (event) => {
       [...main.querySelectorAll('[data-action="atlas-journey-add"]')].find(button=>button.dataset.genre===genre&&button.dataset.artist===artist)?.focus({preventScroll:true});
       return;
     }
+    case 'atlas-journey-toggle-completed':
     case 'atlas-journey-up':
     case 'atlas-journey-down':
     case 'atlas-journey-remove': {
@@ -3140,6 +3144,20 @@ document.addEventListener('click', async (event) => {
       const target=buttons.find(button=>button.dataset.key===targetKey&&button.dataset.action===kind&&!button.disabled)||
         buttons.find(button=>button.dataset.key===targetKey&&button.dataset.action==='atlas-journey-search'&&!button.disabled);
       (target||$('#atlas-journey-heading'))?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-journey-export': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled)return;
+      const payload=atlasJourneyExport(atlasJourney);
+      if(!payload)return;
+      try{
+        const href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)+'\n'],{type:'application/json'}));
+        const anchor=document.createElement('a');
+        anchor.href=href;anchor.download='aftertone-journey.json';
+        document.body.append(anchor);
+        try{anchor.click();}finally{anchor.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+        toast('Journey download prepared.');
+      }catch{toast('Could not prepare journey download.');}
       return;
     }
     case 'atlas-journey-search': {
