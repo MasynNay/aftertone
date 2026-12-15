@@ -46,7 +46,7 @@ import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
-import {ATLAS_PERIODS,ATLAS_DIRECTIONS,ATLAS_HISTORY_PERIODS,discoveryAtlas,atlasBridgeSearchDraft,atlasRetrospective} from '/src/discovery-atlas.mjs';
+import {ATLAS_PERIODS,ATLAS_DIRECTIONS,ATLAS_HISTORY_PERIODS,discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft,atlasRetrospective} from '/src/discovery-atlas.mjs';
 import {atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft,atlasJourneyExport,atlasJourneyReset,atlasJourneyUndoReset} from '/src/atlas-journey.mjs';
 import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
@@ -1719,6 +1719,9 @@ function render() {
           Object.entries(atlasFocusedButton).every(([key,value])=>button.dataset[key]===value)):null;
       if(target&&!target.disabled&&!target.closest('[hidden], [inert]')&&target.getClientRects().length)
         target.focus({preventScroll:true});
+      else if((focusedExportSummary||atlasFocusedSummary!==null||atlasFocusedButton)&&
+              document.activeElement===document.body)
+        replacement?.querySelector('#discovery-atlas-heading')?.focus({preventScroll:true});
     }
   }
   if(dnaMethod&&view==='taste'){
@@ -3195,7 +3198,8 @@ document.addEventListener('click', async (event) => {
       return;
     }
     case 'atlas-journey-export': {
-      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled)return;
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled||
+         !action.closest('.atlas-journey-export')?.open)return;
       const payload=atlasJourneyExport(atlasJourney);
       if(!payload)return;
       try{
@@ -3248,7 +3252,8 @@ document.addEventListener('click', async (event) => {
     case 'atlas-edge': {
       if(view!=='taste'||modal||!main.contains(action)||!action.matches('.atlas-edge-choice'))return;
       const key=action.dataset.key;
-      if(!key)return;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      if(!atlasEvidenceGraph(model,key).selected)return;
       atlasSelectedKey=atlasSelectedKey===key?'':key;
       render();
       // Keys contain user metadata; compare literal dataset strings rather
