@@ -3539,3 +3539,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .discovery-atlas .secondary-button[aria-pressed="true"]{border:2px solid Highlight;outline:1px solid Highlight;}
   .discovery-atlas summary:focus-visible,.discovery-atlas button:focus-visible{outline-color:Highlight;}
 }
+
+.discovery-atlas{min-width:0;overflow-wrap:anywhere;}
+.discovery-atlas .panel-heading>div{min-width:0;}
+.discovery-atlas .panel-heading .eyebrow{letter-spacing:.12em;}
+.discovery-atlas .atlas-edge-choice>*,
+.discovery-atlas .atlas-bridge-choice>*{min-width:0;max-width:100%;}
+.discovery-atlas .atlas-retrospective-metrics>div{overflow-wrap:anywhere;}
+.discovery-atlas .atlas-connection summary::before{flex:none;}
