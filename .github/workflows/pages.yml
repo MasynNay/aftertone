@@ -70,6 +70,12 @@ jobs:
             browser-smoke-artifacts/duels-1440x900.png
             browser-smoke-artifacts/music-duels-bracket-1440x900.png
             browser-smoke-artifacts/music-duels-complete-1440x900.png
+            browser-smoke-artifacts/atlas-network-mobile.png
+            browser-smoke-artifacts/atlas-network-desktop.png
+            browser-smoke-artifacts/atlas-journey-mobile.png
+            browser-smoke-artifacts/atlas-journey-desktop.png
+            browser-smoke-artifacts/atlas-retrospective-mobile.png
+            browser-smoke-artifacts/atlas-retrospective-desktop.png
           if-no-files-found: error
           retention-days: 7
       - name: Upload failure screenshots
