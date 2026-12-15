@@ -1725,7 +1725,68 @@ def check_discovery_atlas(browser, base):
             require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before_scale,
                     "Large-history browsing changed saved state")
             print(f"ATLAS PERF {browser.browser_type.name} history={size}: navigation+layout={measured['ms']:.1f}ms nodes={measured['nodes']}")
-        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey, retrospective and scale")
+        # Real theme controls apply the generated site palettes. Sample
+        # rendered text, selected controls, graph labels and focus rings.
+        page.emulate_media(reduced_motion="reduce")
+        theme_result=page.evaluate("""() => {
+            const ids=[...document.querySelectorAll('#theme-menu [data-set-theme]')].map(b=>b.dataset.setTheme);
+            const original=document.body.dataset.theme,results=[];
+            const rgb=s=>s.match(/[0-9.]+/g)?.slice(0,3).map(Number);
+            const lum=s=>rgb(s).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
+                .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+            const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+            const select=id=>{
+                document.querySelector('#theme-menu-toggle').click();
+                [...document.querySelectorAll('#theme-menu [data-set-theme]')].find(b=>b.dataset.setTheme===id).click();
+            };
+            try{
+                for(const id of ids){
+                    select(id);
+                    const atlas=document.querySelector('.discovery-atlas'),panel=getComputedStyle(atlas).backgroundColor;
+                    const selected=atlas.querySelector('[data-action="atlas-period"][aria-pressed="true"]');
+                    const button=getComputedStyle(selected);
+                    const copy=getComputedStyle(atlas.querySelector('.journal-copy'));
+                    const metric=getComputedStyle(atlas.querySelector('.atlas-retrospective-metrics span'));
+                    const svg=getComputedStyle(atlas.querySelector('.atlas-network text'));
+                    results.push({id,applied:document.body.dataset.theme===id,
+                        copy:ratio(copy.color,panel),metric:ratio(metric.color,panel),
+                        selected:ratio(button.color,button.backgroundColor),
+                        graph:ratio(svg.fill,panel)});
+                }
+            }finally{select(original);}
+            return results;
+        }""")
+        require(len(theme_result)==20 and all(t["applied"] and
+                min(t["copy"],t["metric"],t["selected"],t["graph"])>=4.5 for t in theme_result),
+                f"Atlas palette contrast failed: {theme_result}")
+        print(f"ATLAS CONTRAST {browser.browser_type.name}: 20 themes, minimum sampled text ratio={min(min(t['copy'],t['metric'],t['selected'],t['graph']) for t in theme_result):.2f}:1")
+        # Root text enlargement is not browser zoom; test text reflow
+        # separately, with all major Atlas subpanels expanded.
+        page.set_viewport_size({"width":640,"height":900})
+        page.locator('[data-action="atlas-edge"]').first.click()
+        page.locator('[data-action="atlas-bridge"]').first.click()
+        page.locator('[data-action="atlas-journey-add"]').first.click()
+        page.locator('.atlas-journey-export summary').click()
+        page.locator('.atlas-retrospective-export summary').click()
+        page.evaluate("document.documentElement.style.fontSize='200%'")
+        summary=page.locator('.atlas-retrospective-export summary')
+        page.keyboard.press("Tab")
+        summary.focus()
+        focus=summary.evaluate("(el) => ({style:getComputedStyle(el).outlineStyle,width:parseFloat(getComputedStyle(el).outlineWidth)})")
+        require(focus["style"]!="none" and focus["width"]>=2,
+                "Enlarged-text export disclosure has no visible keyboard focus")
+        enlarged=page.evaluate("""() => {
+            const atlas=document.querySelector('.discovery-atlas');
+            const bounds=atlas.getBoundingClientRect();
+            const controls=[...atlas.querySelectorAll('button,summary')].filter(e=>e.getClientRects().length);
+            return {font:parseFloat(getComputedStyle(atlas.querySelector('.journal-copy')).fontSize),
+                overflow:atlas.scrollWidth>atlas.clientWidth+2,
+                outside:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<bounds.left-2||b.right>bounds.right+2}).length};
+        }""")
+        require(enlarged["font"]>=26 and not enlarged["overflow"] and enlarged["outside"]==0,
+                f"Atlas text enlargement did not reflow: {enlarged}")
+        page.evaluate("document.documentElement.style.fontSize=''")
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey, retrospective, scale, themes and text enlargement")
     finally:
         context.close()
 
