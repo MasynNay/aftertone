@@ -1371,6 +1371,12 @@ def check_discovery_atlas(browser, base):
         require(card.evaluate("(el) => el.open") and
                 card.locator('.atlas-samples li').count()==2,
                 "Atlas disclosure is not keyboard operable")
+        # Trigger an unrelated same-view render without taking focus from
+        # the native Atlas disclosure (as a catalog refresh would behave).
+        page.evaluate("""() => document.querySelector('[data-action="recap-period"][data-period="all"]').click()""")
+        require(card.evaluate("(el) => el.open") and
+                page.evaluate("document.activeElement?.matches('.atlas-connection summary')"),
+                "Atlas redraw closed evidence or lost focused summary")
         network=page.locator('.atlas-network')
         edge=page.locator('[data-action="atlas-edge"]')
         require(network.count()==1 and network.locator('.atlas-edge').count()==1 and edge.count()==1,
@@ -1392,6 +1398,8 @@ def check_discovery_atlas(browser, base):
         require(edge.get_attribute("aria-pressed")=="false" and
                 network.locator('.atlas-edge.is-selected').count()==0,
                 "Graph selection could not be cleared by keyboard")
+        require(card.evaluate("(el) => el.open"),
+                "Graph selection destroyed an independently open disclosure")
         edge.click()
         require(edge.get_attribute("aria-pressed")=="true",
                 "Graph connection could not be selected by pointer")
