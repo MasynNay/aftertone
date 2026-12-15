@@ -1681,7 +1681,51 @@ def check_discovery_atlas(browser, base):
         page.locator('#main-nav [data-view="taste"]').click()
         require('0 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
                 "Tab-only journey unexpectedly persisted across reload")
-        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey and explicit search")
+        # Measure synchronous navigation/render + forced layout on the real
+        # built page, not network loading or paint. These are synthetic local
+        # fixtures at 1k and the app's supported 5k retained-history limit.
+        page.set_viewport_size({"width":320,"height":740})
+        for size in (1000,5000):
+            page.evaluate("""size => {
+                const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+                const now=Date.now();
+                s.history=Array.from({length:size},(_,i)=>({
+                    id:'deezer:'+(8700000+i),action:i%4===0?'pass':'like',
+                    artist:'Scale Artist '+(i%100),genre:'Genre '+Math.floor(i/100),
+                    title:'Scale Song '+i,context:'discovery',at:now-(i%60)*86400000
+                }));
+                s.favorites=[];s.savedTracks=[];
+                localStorage.setItem(key,JSON.stringify(s));
+            }""",size)
+            page.reload(wait_until="load",timeout=TIMEOUT)
+            page.locator('#listening-card').wait_for(state="visible",timeout=TIMEOUT)
+            close=page.locator('#modal-root button[data-modal="close"]')
+            if close.count():close.first.click(timeout=TIMEOUT)
+            before_scale=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+            measured=page.evaluate("""() => {
+                const start=performance.now();
+                document.querySelector('#main-nav [data-view="taste"]').click();
+                const atlas=document.querySelector('.discovery-atlas');
+                const height=atlas.getBoundingClientRect().height;
+                return {ms:performance.now()-start,height,
+                    pairs:atlas.querySelectorAll('.atlas-connection').length,
+                    edges:atlas.querySelectorAll('.atlas-edge-choice').length,
+                    bridges:atlas.querySelectorAll('.atlas-bridge-choice').length,
+                    nodes:atlas.querySelectorAll('*').length};
+            }""")
+            require(measured["pairs"]==16 and measured["edges"]==8 and measured["bridges"]==6 and
+                    measured["nodes"]<500 and measured["height"]>0,
+                    f"Large history produced unbounded Atlas DOM: {measured}")
+            require(f'{size} of {size} retained choices' in page.locator('#atlas-coverage').inner_text(),
+                    f"Large history lost retained choices: {size}")
+            require(measured["ms"]<10000,
+                    f"Large-history navigation exceeded generous 10s CI guard: {measured}")
+            require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                    "Large history caused mobile overflow")
+            require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before_scale,
+                    "Large-history browsing changed saved state")
+            print(f"ATLAS PERF {browser.browser_type.name} history={size}: navigation+layout={measured['ms']:.1f}ms nodes={measured['nodes']}")
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey, retrospective and scale")
     finally:
         context.close()
 
