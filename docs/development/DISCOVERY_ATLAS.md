@@ -1,3 +1,9 @@
+## December 15 — retrospective browser regression repair
+
+- Exact Atlas head `4a8e767` failed [49608238847](https://github.com/MasynNay/aftertone/actions/runs/49608238847) after Node/build and Chromium provider recovery checks passed. Journey JSON preview locator matched both journey and retrospective previews because they share a styling class. Firefox was skipped.
+- Test-only correction `84cc9d3` scopes the journey locator to its own export panel and asserts exactly one preview per panel; retains JSON equality and download assertions. Fresh exact-head CI required. No runtime or public deployment changes. Integrated candidate `bd84437` remains verified; live provider, rights and physical-device gates remain open.
+
+
 ## Personal Music Retrospective — December 15, 2026
 
 Exact prior feature head `4a524ed` passed [49601145463](https://github.com/MasynNay/aftertone/actions/runs/49601145463): 642/642 Node tests, static build, Chromium, Firefox and screenshots, including the original Collection quick-facet regression plus repeated pointer/keyboard toggles. Earlier intermittent failure did not recur; its precise root cause remains unconfirmed. The integrated release head `bd84437` remains independently green.
