@@ -1513,6 +1513,14 @@ function render() {
        '.mission-context [data-action="open-missions"]',
        '.mission-context [data-action="mission-dismiss"]'].find(selector=>focusedOldControl.matches?.(selector))
     : null;
+  // Preserve open evidence and exact Atlas control focus across same-view
+  // redraws, not across navigation. Never build selectors from user labels.
+  const oldAtlas=view==='taste'?main.querySelector('.discovery-atlas'):null;
+  const atlasOpenKeys=new Set([...oldAtlas?.querySelectorAll('.atlas-connection[open]')||[]].map(el=>el.dataset.key));
+  const atlasFocusedSummary=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('.atlas-connection summary')
+    ? focusedOldControl.closest('.atlas-connection').dataset.key:null;
+  const atlasFocusedButton=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('button[data-action]')
+    ? {...focusedOldControl.dataset}:null;
   const dnaMethod=view==='taste'?main.querySelector('.dna-method'):null;
   const dnaMethodOpen=Boolean(dnaMethod?.open);
   const dnaMethodFocused=Boolean(dnaMethod?.querySelector('summary')===focusedOldControl);
@@ -1679,6 +1687,18 @@ function render() {
     const replacement=main.querySelector(discoveryAuxSelector);
     if(replacement&&!replacement.disabled&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
       replacement.focus({preventScroll:true});
+  }
+  if(oldAtlas&&view==='taste'){
+    const replacement=main.querySelector('.discovery-atlas');
+    const cards=[...replacement?.querySelectorAll('.atlas-connection')||[]];
+    for(const card of cards)card.open=atlasOpenKeys.has(card.dataset.key);
+    if(!modal){
+      const target=atlasFocusedSummary!==null?cards.find(card=>card.dataset.key===atlasFocusedSummary)?.querySelector('summary'):
+        atlasFocusedButton?[...replacement?.querySelectorAll('button[data-action]')||[]].find(button=>
+          Object.entries(atlasFocusedButton).every(([key,value])=>button.dataset[key]===value)):null;
+      if(target&&!target.disabled&&!target.closest('[hidden], [inert]')&&target.getClientRects().length)
+        target.focus({preventScroll:true});
+    }
   }
   if(dnaMethod&&view==='taste'){
     const replacement=main.querySelector('.dna-method');
