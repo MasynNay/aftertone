@@ -1463,6 +1463,43 @@ def check_discovery_atlas(browser, base):
         bridge.click()
         require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
                 "Bridge controls overflowed on a narrow screen")
+        # Build an explicitly ordered route using real bridge controls.
+        add_first=page.get_by_role("button",name="Add Atlas Artist to journey",exact=True)
+        add_second=page.get_by_role("button",name="Add Atlas Bridge Artist to journey",exact=True)
+        add_first.focus()
+        page.keyboard.press("Enter")
+        require(add_first.get_attribute("aria-disabled")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-add'") and
+                '1 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
+                "Journey addition failed to preserve focus or mark the existing stop")
+        page.keyboard.press("Enter")
+        require(page.locator('.atlas-journey-stops li').count()==1,
+                "Repeated activation added a duplicate journey stop")
+        add_second.click()
+        stops=page.locator('.atlas-journey-stops li')
+        require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Artist",
+                "Journey did not preserve insertion order")
+        earlier=page.get_by_role("button",name="Move Atlas Bridge Artist earlier",exact=True)
+        earlier.focus()
+        page.keyboard.press("Enter")
+        require(stops.first.locator('strong').inner_text()=="Atlas Bridge Artist" and
+                earlier.is_disabled() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-search'"),
+                "Reordering a stop lost its order or keyboard fallback")
+        page.locator('[data-action="atlas-direction"][data-value="like"]').click()
+        require(stops.count()==2 and page.locator('[data-action="atlas-journey-add"]').count()==0,
+                "Changing Atlas lenses deleted chosen journey stops")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        bridge.click()
+        page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Journey removal changed the wrong stop")
+        require(add_first.get_attribute("aria-disabled")=="false",
+                "Removed artist could not be added again")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Journey introduced narrow-screen overflow")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Journey editing changed saved progress")
         # Desktop viewport for the explicit search handoff; mobile fit was
         # tested above. Observe requests containing this unique draft.
         page.set_viewport_size({"width":1024,"height":800})
@@ -1472,6 +1509,19 @@ def check_discovery_atlas(browser, base):
             if 'atlas%20bridge%20artist' in url or 'atlas+bridge+artist' in url:
                 queries.append(request.url)
         page.on("request",capture_bridge_request)
+        journey_shortcut=page.get_by_role("button",name="Prepare journey search for Atlas Bridge Artist",exact=True)
+        journey_shortcut.focus()
+        page.keyboard.press("Enter")
+        field=page.locator('#music-search')
+        require(field.input_value()=="Atlas Bridge Artist" and
+                page.evaluate("document.activeElement?.id==='music-search'") and
+                "You are searching manually" not in page.locator('.path-explainer').inner_text() and
+                page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                not queries,
+                "Journey opened a search or started audio without explicit submission")
+        page.locator('#main-nav [data-view="taste"]').click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Journey was lost when returning from Discover")
         shortcut=page.get_by_role("button",name="Prepare search for Atlas Bridge Artist",exact=True)
         shortcut.focus()
         page.keyboard.press("Enter")
@@ -1492,7 +1542,12 @@ def check_discovery_atlas(browser, base):
                 "Explicit submission discarded the bridge draft")
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
                 "Submitting a bridge search created an unsolicited decision")
-        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridge evidence and explicit search")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        page.locator('#listening-card').wait_for(state="visible",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        require('0 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
+                "Tab-only journey unexpectedly persisted across reload")
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey and explicit search")
     finally:
         context.close()
 
