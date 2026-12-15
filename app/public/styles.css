@@ -3481,3 +3481,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .atlas-journey-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;}
 .atlas-journey-actions button{min-height:44px;min-width:44px;white-space:normal;max-width:100%;}
 [data-action="atlas-journey-add"][aria-disabled="true"]{opacity:.65;cursor:default;}
+
+.atlas-history{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);min-width:0;overflow-wrap:anywhere;}
+.atlas-history-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-block:12px;}
+.atlas-history-window{min-width:0;border:1px solid var(--border);border-radius:8px;padding:12px;}
+.atlas-history-window h5{margin:0 0 4px;font-size:1em;}
+.atlas-history-window p{margin:6px 0;}
+.atlas-history-bar{display:flex;height:9px;overflow:hidden;border-radius:999px;background:var(--border);margin-top:6px;}
+.atlas-history-keep{background:var(--accent);}
+.atlas-history-pass{background:var(--muted);}
+.atlas-history .secondary-button{min-height:44px;white-space:normal;}
