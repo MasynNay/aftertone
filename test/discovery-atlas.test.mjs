@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft,ATLAS_BRIDGE_GENRE_LIMIT,ATLAS_BRIDGE_ARTIST_LIMIT,ATLAS_GRAPH_LIMIT,ATLAS_PAIR_LIMIT,ATLAS_SAMPLE_LIMIT} from '../app/src/discovery-atlas.mjs';
+import {discoveryAtlas,atlasEvidenceGraph,atlasConnectionHistory,atlasBridgeSearchDraft,ATLAS_BRIDGE_GENRE_LIMIT,ATLAS_BRIDGE_ARTIST_LIMIT,ATLAS_GRAPH_LIMIT,ATLAS_PAIR_LIMIT,ATLAS_SAMPLE_LIMIT} from '../app/src/discovery-atlas.mjs';
 import {createViews} from '../app/public/views.js';
 import {createInitialState,restoreLastChoice} from '../app/src/taste.mjs';
 const e=(id,extra={})=>({id,action:'like',artist:'Beyoncé',genre:'Póp',title:'Song '+id,...extra});
@@ -146,5 +146,55 @@ test('bridge controls render observed evidence, escape labels and hide search du
  const filtered=createViews({...args,atlasDirection:'like'}).renderTaste();
  assert.doesNotMatch(filtered,/data-action="atlas-bridge-search"/);
  assert.match(filtered,/No shared genres in this selection yet/);
+ assert.equal(JSON.stringify(state),before);
+});
+
+test('connection history compares adjacent UTC windows without overlapping or reviving overwritten choices',()=>{
+ const now=Date.UTC(2026,11,15,12),start=Date.UTC(2026,11,9),prior=Date.UTC(2026,11,2);
+ const history=[e('start',{at:start}),e('prior',{at:prior,action:'pass'}),e('previous-end',{at:start-1}),
+   e('old',{at:prior-1}),e('future',{at:now+1}),e('unknown',{at:null}),
+   e('changed',{at:prior,action:'like'}),e('changed',{at:now,action:'pass'}),
+   e('fallback',{artist:'unknown',genre:'unknown',at:now}),e('other',{artist:'Other',at:now}),
+   e('missing',{artist:'unknown',genre:'unknown',at:now})];
+ const catalog=[{id:'fallback',artist:'Beyonce',genre:'Pop'}],before=JSON.stringify({history,catalog});
+ const key=discoveryAtlas(history,catalog).rows[0].key;
+ const result=atlasConnectionHistory(history,catalog,key,{period:'7',now});
+ assert.equal(result.current.from,'2026-12-09');assert.equal(result.current.to,'2026-12-15');
+ assert.equal(result.previous.from,'2026-12-02');assert.equal(result.previous.to,'2026-12-08');
+ assert.equal(result.current.total,3);assert.equal(result.current.keeps,2);assert.equal(result.current.passes,1);
+ assert.equal(result.current.allChoices,5);assert.equal(result.current.identifiedChoices,4);
+ assert.equal(result.current.historyLabels,2);assert.equal(result.current.catalogLabels,1);
+ assert.equal(result.previous.total,2);assert.equal(result.previous.keeps,1);assert.equal(result.previous.passes,1);
+ assert.equal(result.pairUndated,2);assert.equal(result.pairOutside,1);assert.equal(result.undated,2);
+ assert.deepEqual(result.change,{total:1,keeps:1,passes:0});
+ assert.equal(result.current.keepRate,67);assert.equal(result.previous.keepRate,50);
+ assert.equal(JSON.stringify({history,catalog}),before);
+});
+test('connection history handles sparse windows, unknown pairs and broader date ranges honestly',()=>{
+ const now=Date.UTC(2026,11,15,12);
+ const history=[e('a',{at:now-10*86400000}),e('b',{at:null,action:'pass'})];
+ const key=discoveryAtlas(history).rows[0].key;
+ const week=atlasConnectionHistory(history,[],key,{period:'7',now});
+ assert.equal(week.current.total,0);assert.equal(week.current.keepRate,null);
+ assert.equal(week.previous.total,1);assert.equal(week.previous.keepRate,100);
+ assert.equal(week.pairUndated,1);
+ const month=atlasConnectionHistory(history,[],key,{period:'30',now});
+ assert.equal(month.current.total,1);assert.equal(month.previous.total,0);
+ assert.equal(month.previous.keepRate,null);
+ assert.equal(atlasConnectionHistory(history,[],'invalid',{now}),null);
+ assert.equal(atlasConnectionHistory(history,[],key,{period:'invalid',now}).days,7);
+ assert.equal(atlasConnectionHistory([e('b',{at:null})],[],key,{now}).current.keepRate,null);
+});
+test('connection history UI shows independent windows and escaped labels only for selected evidence',()=>{
+ const state={...createInitialState(),history:[e('a',{artist:'<Artist>',genre:'Rock',at:Date.now()}),e('b',{artist:'<Artist>',genre:'Rock',at:Date.now(),action:'pass'})]};
+ const model=discoveryAtlas(state.history),args={state,catalog:[],current:null,allGenres:['all'],atlasSelectedKey:model.rows[0].key,atlasPeriod:'all',atlasDirection:'like',atlasHistoryPeriod:'30'};
+ const before=JSON.stringify(state),markup=createViews(args).renderTaste();
+ assert.match(markup,/id="atlas-history-heading"/);
+ assert.match(markup,/data-action="atlas-history-period" data-value="30" aria-pressed="true"/);
+ assert.match(markup,/1 Keep · 1 Pass · 50% Keep/);
+ assert.match(markup,/Includes both Keep and Pass regardless of the Atlas browsing filters/);
+ assert.match(markup,/No recorded choices for this connection in this window/);
+ assert.match(markup,/&lt;Artist&gt;/);assert.doesNotMatch(markup,/<Artist>/);
+ assert.doesNotMatch(createViews({...args,atlasSelectedKey:''}).renderTaste(),/id="atlas-history-heading"/);
  assert.equal(JSON.stringify(state),before);
 });
