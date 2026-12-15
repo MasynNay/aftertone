@@ -1394,10 +1394,32 @@ def check_discovery_atlas(browser, base):
                 'Both labels retained in history: 2' in evidence.inner_text() and
                 'Atlas Song B' in evidence.inner_text(),
                 "Selected graph evidence did not match recorded choices")
+        history=page.locator('.atlas-history')
+        windows=history.locator('.atlas-history-window')
+        require(windows.count()==2 and
+                '0 Keep · 1 Pass · 0% Keep' in windows.first.inner_text() and
+                '1 Keep · 0 Pass · 100% Keep' in windows.last.inner_text(),
+                "Seven-day connection comparison overlapped or omitted recorded choices")
+        require('0 total · +1 Keep · -1 Pass' in page.locator('#atlas-history-change').inner_text(),
+                "Connection comparison delta did not match underlying votes")
+        thirty=page.locator('[data-action="atlas-history-period"][data-value="30"]')
+        thirty.focus()
+        page.keyboard.press("Enter")
+        require(thirty.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-history-period'") and
+                'No recorded choices' in windows.first.inner_text() and
+                '1 Keep · 1 Pass · 50% Keep' in windows.last.inner_text(),
+                "Thirty-day comparison did not preserve focus or show honest empty-window data")
+        require(page.locator('[data-action="atlas-period"][data-value="all"]').get_attribute("aria-pressed")=="true" and
+                page.locator('[data-action="atlas-direction"][data-value="all"]').get_attribute("aria-pressed")=="true",
+                "Connection history changed independent Atlas lenses")
+        page.locator('[data-action="atlas-history-period"][data-value="7"]').click()
+        edge.focus()
         page.keyboard.press("Enter")
         require(edge.get_attribute("aria-pressed")=="false" and
                 network.locator('.atlas-edge.is-selected').count()==0,
                 "Graph selection could not be cleared by keyboard")
+        require(history.count()==0,"Deselected connection retained stale comparison")
         require(card.evaluate("(el) => el.open"),
                 "Graph selection destroyed an independently open disclosure")
         edge.click()
@@ -1415,6 +1437,11 @@ def check_discovery_atlas(browser, base):
         require(edge.get_attribute("aria-pressed")=="false" and
                 network.locator('.atlas-edge.is-selected').count()==0,
                 "Graph selection leaked into a changed date window")
+        require(history.count()==0,"Atlas lens change retained a hidden comparison")
+        edge.click()
+        require('0 Keep · 1 Pass · 0% Keep' in windows.first.inner_text(),
+                "Comparison incorrectly inherited the seven-day browsing lens")
+        edge.click()
         direction=page.locator('[data-action="atlas-direction"][data-value="pass"]')
         direction.focus()
         page.keyboard.press("Enter")
