@@ -3491,3 +3491,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .atlas-history-keep{background:var(--accent);}
 .atlas-history-pass{background:var(--muted);}
 .atlas-history .secondary-button{min-height:44px;white-space:normal;}
+
+.atlas-journey-actions [data-action="atlas-journey-toggle-completed"][aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);}
+.atlas-journey-export{margin-top:12px;min-width:0;}
+.atlas-journey-export summary{cursor:pointer;min-height:44px;align-content:center;}
+.atlas-journey-export-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:8px;font-size:.8rem;}
