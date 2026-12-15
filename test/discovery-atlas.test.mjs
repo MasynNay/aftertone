@@ -29,13 +29,13 @@ test('atlas view uses escaped observed labels, native disclosures and updates af
  const before=JSON.stringify(state),markup=createViews(args).renderTaste();
  assert.match(markup,/id="discovery-atlas-heading" tabindex="-1"/);
  assert.match(markup,/1 of 1 retained choices have both artist and genre details/);
- assert.match(markup,/<details class="atlas-connection"><summary>/);
+ assert.match(markup,/<details class="atlas-connection" data-key="[^"]+"><summary>/);
  assert.match(markup,/&lt;Artist&gt;/);assert.match(markup,/&lt;script&gt;/);
  assert.doesNotMatch(markup,/<Artist>|<script>/);
  assert.equal(JSON.stringify(state),before);
  const undone=createViews({...args,state:restoreLastChoice(state)}).renderTaste();
  assert.match(undone,/No artist–genre connections yet/);
- assert.doesNotMatch(undone,/<details class="atlas-connection">/);
+ assert.doesNotMatch(undone,/<details class="atlas-connection"/);
 });
 
 test('atlas UTC windows apply to latest retained identity, exclude future and undated observations',()=>{
