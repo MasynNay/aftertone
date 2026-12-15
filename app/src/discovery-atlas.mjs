@@ -4,6 +4,7 @@
  */
 import {knownArtist,signalKey} from './discovery/adaptive-ranking.mjs';
 import {journalDateKey} from './listening-journal.mjs';
+import {achievementCabinet} from './achievements.mjs';
 export const ATLAS_PERIODS=Object.freeze(['all','7','30']);
 export const ATLAS_HISTORY_PERIODS=Object.freeze(['7','30']);
 export const ATLAS_DIRECTIONS=Object.freeze(['all','like','pass']);
@@ -144,4 +145,47 @@ export function atlasConnectionHistory(history=[],catalog=[],key='',{period='7',
   for(const w of [current,previous])w.keepRate=w.total?Math.round(100*w.keeps/w.total):null;
   return {days,current,previous,undated,pairUndated,pairOutside,
     change:{total:current.total-previous.total,keeps:current.keeps-previous.keeps,passes:current.passes-previous.passes}};
+}
+
+/** Privacy-minimal snapshot for the personal retrospective. Optional labels
+ * and lifetime milestones are opt-in; nothing includes raw events or IDs. */
+export function atlasRetrospective({state={},catalog=[],quizStats={},tournaments=[],period='all',includeLabels=false,includeMilestones=false,now=Date.now()}={}){
+  const selected=ATLAS_PERIODS.includes(period)?period:'all';
+  const clock=journalDateKey(now,now)?now:Date.now();
+  const cutoff=selected==='all'?null:(Math.floor(clock/86400000)-Number(selected)+1)*86400000;
+  const {latest,byId}=retainedAtlasEvidence(state.history||[],catalog);
+  const artists=new Map(),genres=new Map(),keptArtists=new Set(),keptGenres=new Set(),days=new Set(),pairs=new Set();
+  let total=0,keeps=0,passes=0,withArtist=0,withGenre=0,withBoth=0,historyLabels=0,catalogLabels=0,undated=0,excluded=0;
+  const tally=(map,key,label,action)=>{
+    const row=map.get(key)||{label,keeps:0,passes:0,total:0};
+    row.total++;row[action==='like'?'keeps':'passes']++;map.set(key,row);
+  };
+  for(const e of latest.values()){
+    const date=journalDateKey(e.at,clock);
+    if(!date)undated++;
+    if(cutoff!==null&&(!date||e.at<cutoff)){excluded++;continue;}
+    if(date)days.add(date);
+    total++;if(e.action==='like')keeps++;else passes++;
+    const {artist,genre,artistLabel,genreLabel,a,g}=atlasLabels(e,byId);
+    if(a){withArtist++;tally(artists,a,artistLabel,e.action);if(e.action==='like')keptArtists.add(a);}
+    if(g){withGenre++;tally(genres,g,genreLabel,e.action);if(e.action==='like')keptGenres.add(g);}
+    if(a&&g){withBoth++;pairs.add(JSON.stringify([a,g]));if(knownArtist(artist)&&signalKey(genre))historyLabels++;else catalogLabels++;}
+  }
+  const report={format:'aftertone-retrospective',version:1,scope:{
+    period:selected,from:cutoff===null?null:new Date(cutoff).toISOString().split('T')[0],
+    to:cutoff===null?null:journalDateKey(clock,clock),basis:'Latest retained Keep or Pass per song; UTC calendar days; today incomplete',
+    retainedChoices:latest.size,excludedChoices:excluded,undatedOrFutureChoices:undated
+  },choices:{total,keeps,passes,keepRate:total?Math.round(100*keeps/total):null,datedDecisionDays:days.size},
+  coverage:{withArtist,withGenre,withBoth,historyLabels,catalogLabels},
+  discovery:{artists:artists.size,genres:genres.size,connections:pairs.size,keptArtists:keptArtists.size,keptGenres:keptGenres.size}};
+  // Rank by Keeps, then recorded choices; do not claim a preference when no
+  // Keep exists. Labels are deliberately excluded from the default projection.
+  const top=map=>[...map.values()].filter(row=>row.keeps>0).sort((a,b)=>b.keeps-a.keeps||b.total-a.total||a.label.localeCompare(b.label)).slice(0,5);
+  if(includeLabels===true)report.highlights={artists:top(artists),genres:top(genres)};
+  if(includeMilestones===true){
+    const cabinet=achievementCabinet({state,catalog,quizStats,tournaments,now:clock});
+    report.lifetimeMilestones={earned:cabinet.earned,total:cabinet.total,
+      groups:cabinet.groups.map(group=>({label:group.label,earned:group.earned,total:group.total}))};
+  }
+  return report;
 }
