@@ -1,3 +1,20 @@
+## Journey Builder and evidence continuity — December 14, 2026
+
+Exact prior feature head `9035ad5` passed [49224239922](https://github.com/MasynNay/aftertone/actions/runs/49224239922): 632/632 Node tests, static build, Chromium, Firefox (including graph, filters, bridges and explicit search) and screenshots. Integrated release head `bd84437` remains independently green and unchanged.
+
+Journey Builder adds a reversible, tab-only ordered route of up to five explicitly selected artists from the current displayed genre bridges. Duplicate normalized artist identities are rejected across genres. Each stop captures the artist and source genre at addition; the route survives filter changes and navigation within the tab but deliberately does not persist across reloads. Reordering/removal never mutates saved listening decisions. Prepare search validates the selected stop and opens the existing editable Discover draft with top-up and prewarm deferred; submission and playback remain separate explicit actions. Shared challenges block route edits and search handoff. Keyboard focus follows the edited stop or falls back to the route heading when the last stop is removed. Native evidence disclosures now preserve open state and exact focused controls across same-view redraws using normalized pair identities, without user-derived CSS selectors.
+
+Three new journey model/view regressions and expanded Chromium/Firefox scenarios test caps, duplicates, normalized keys, invalid and forged drafts, immutable editing, ordering, filter isolation, active challenge controls, escaping, narrow layout, focus continuity, explicit search, return navigation and reload reset. Fresh exact-head CI required.
+
+Next planned increments:
+- Connection History: adjacent UTC windows for selected artist/genre pairs, actual count differences and provenance; show sparse coverage and excluded timestamps.
+- Journey review: optional completed-stop marks explicitly set by the user, without assuming a search or preview is a completed listening session; support undo and intentional reset.
+- Route portability: explicit preview and opt-in local export of artist/genre labels only, with separate review for any future import/persistence.
+- Large-history performance: measure 1k/10k synthetic retained decisions, bound rendered rows, test theme contrast and enlarged text.
+- Personal retrospective: aggregate local export with coverage and inclusion controls, no raw IDs or automatic transmission.
+
+No production merge or deployment. Physical-device testing and provider authorization remain separate release gates.
+
 ## Genre Bridge Explorer — December 13, 2026
 
 Exact prior feature head `7012cb4` passed [49004671725](https://github.com/MasynNay/aftertone/actions/runs/49004671725): 629/629 Node tests, static build, Chromium, Firefox and screenshots. Integrated release head `bd84437` remains unchanged and independently green.
