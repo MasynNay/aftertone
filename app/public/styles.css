@@ -3496,3 +3496,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .atlas-journey-export{margin-top:12px;min-width:0;}
 .atlas-journey-export summary{cursor:pointer;min-height:44px;align-content:center;}
 .atlas-journey-export-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:8px;font-size:.8rem;}
+
+.atlas-retrospective{margin:20px 0;padding:14px;border:1px solid var(--border);border-radius:12px;min-width:0;overflow-wrap:anywhere;}
+.atlas-retrospective-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr));gap:8px;margin-block:12px;}
+.atlas-retrospective-metrics>div{min-width:0;padding:10px;border:1px solid var(--border);border-radius:8px;}
+.atlas-retrospective-metrics strong{display:block;font-size:1.45rem;line-height:1.2;}
+.atlas-retrospective-metrics span{display:block;color:var(--muted);font-size:.85rem;}
+.atlas-retrospective-highlights{margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:8px;}
+.atlas-retrospective-highlights h4,.atlas-retrospective-highlights h5{margin:0 0 6px;}
+.atlas-retrospective-highlights ul{margin:4px 0 12px;padding-inline-start:20px;}
+.atlas-retrospective .secondary-button{min-height:44px;white-space:normal;}
+.atlas-retrospective-export{margin-top:12px;min-width:0;}
+.atlas-retrospective-export summary{cursor:pointer;min-height:44px;align-content:center;}
