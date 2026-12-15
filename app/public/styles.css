@@ -3508,3 +3508,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .atlas-retrospective .secondary-button{min-height:44px;white-space:normal;}
 .atlas-retrospective-export{margin-top:12px;min-width:0;}
 .atlas-retrospective-export summary{cursor:pointer;min-height:44px;align-content:center;}
+
+/* Atlas-only accessibility polish. Keep existing palette identities intact.
+ * Text uses the main surface even where muted-on-secondary is too faint.
+ * The selected control uses the theme's tested accent/ink pair, not only a
+ * subtle border change. Rem-based copy follows the user's root text size. */
+.discovery-atlas .journal-copy,
+.discovery-atlas .empty-micro,
+.discovery-atlas .atlas-retrospective-metrics span,
+.discovery-atlas .atlas-connection summary>span,
+.discovery-atlas .atlas-samples span{color:var(--text);font-size:.875rem;line-height:1.55;}
+.discovery-atlas .secondary-button{font-size:.875rem;min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+.discovery-atlas .secondary-button[aria-pressed="true"]{background:var(--accent);color:var(--accentInk);border-color:var(--accent);box-shadow:none;}
+.discovery-atlas .secondary-button[aria-pressed="true"]:hover{background:var(--accent);color:var(--accentInk);}
+.discovery-atlas .secondary-button[aria-disabled="true"]{opacity:1;cursor:default;border-style:dashed;}
+.discovery-atlas summary:focus-visible,
+#discovery-atlas-heading:focus-visible,
+#atlas-journey-heading:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
+.discovery-atlas .atlas-network text{fill:var(--text);}
+.discovery-atlas .atlas-journey-export-preview{font-size:.875rem;line-height:1.5;}
+.discovery-atlas .atlas-journey-export summary,
+.discovery-atlas .atlas-retrospective-export summary{display:flex;align-items:center;overflow-wrap:anywhere;}
+.discovery-atlas .atlas-journey-export summary::before,
+.discovery-atlas .atlas-retrospective-export summary::before{content:"▸";margin-inline-end:.5em;}
+.discovery-atlas .atlas-journey-export[open] summary::before,
+.discovery-atlas .atlas-retrospective-export[open] summary::before{content:"▾";}
+.discovery-atlas .atlas-connection summary::before{content:"▸";}
+.discovery-atlas .atlas-connection[open] summary::before{content:"▾";}
+@media (forced-colors:active){
+  .discovery-atlas .secondary-button[aria-pressed="true"]{border:2px solid Highlight;outline:1px solid Highlight;}
+  .discovery-atlas summary:focus-visible,.discovery-atlas button:focus-visible{outline-color:Highlight;}
+}
