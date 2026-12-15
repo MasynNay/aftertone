@@ -1,8 +1,3 @@
-## December 15 — retrospective browser regression repair
-
-- Exact Atlas head `4a8e767` failed [49608238847](https://github.com/MasynNay/aftertone/actions/runs/49608238847) after Node/build and Chromium provider recovery checks passed. Journey JSON preview locator matched both journey and retrospective previews because they share a styling class. Firefox was skipped.
-- Test-only correction `84cc9d3` scopes the journey locator to its own export panel and asserts exactly one preview per panel; retains JSON equality and download assertions. Fresh exact-head CI required. No runtime or public deployment changes. Integrated candidate `bd84437` remains verified; live provider, rights and physical-device gates remain open.
-
 ## Release stabilization: navigation and backup lifecycle — December 10, 2026
 
 - Exact head `4ade8d3`: [48664648123](https://github.com/MasynNay/aftertone/actions/runs/48664648123) passed all 619 Node tests, static build, Chromium and Firefox backup checks; Firefox failed a later Discovery Missions return-to-discovery focus test. Deployment skipped. Do not mark this head verified.
