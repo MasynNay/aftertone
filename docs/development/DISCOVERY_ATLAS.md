@@ -1,3 +1,11 @@
+## Release engineering: CI resilience and final acceptance — December 15, 2026
+
+Exact prior head `b714ecb` passed 649/649 Node tests and static build in [49642227333](https://github.com/MasynNay/aftertone/actions/runs/49642227333), but Playwright system dependency installation stopped before either browser suite because the runner's preconfigured Microsoft Ubuntu package repository returned HTTP 403. APT refused the repository and exited 100. No application-browser result exists for that attempt. Requested a failed-job retry; subsequent commits may supersede that run under workflow concurrency.
+
+The feature branch workflow now retries dependency installation at most three times, keeps package signature verification and required browser tests intact, and fails closed on persistent installation errors. Both Pages artifact upload and production deployment explicitly require main plus a non-PR event, closing the prior manual-dispatch feature-branch publishing path. Two structural regressions check the workflow guards and required browser steps. Successful PR verification now captures six synthetic Atlas network/journey/retrospective panel screenshots at mobile and desktop widths; Atlas failures capture a diagnostic screenshot. Fresh exact-head CI required. No actual new accessibility results yet.
+
+[Release acceptance checklist](ATLAS_RELEASE_ACCEPTANCE.md) records concrete manual device, assistive-technology, provider rights, visual and deployment gates. The previous complete green checkpoint `ff80dc1` and integrated candidate `bd84437` remain unchanged. No production merge or deployment.
+
 ## Release hardening: verified scale baseline and Atlas accessibility — December 15, 2026
 
 Exact prior feature head `ff80dc1` passed [49613028246](https://github.com/MasynNay/aftertone/actions/runs/49613028246): 647/647 Node tests, static build, both complete browser suites and screenshot artifacts. Retrospective preview/download, reversible journey reset, original Collection quick-filter regression, and 1k/5k browser checks passed. Deployment skipped.
