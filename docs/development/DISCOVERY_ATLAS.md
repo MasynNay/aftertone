@@ -1,3 +1,13 @@
+## Journey completion and portable export — December 15, 2026
+
+Exact previous feature head `f55db14` passed 639/639 Node tests, static build and Chromium; the Firefox Atlas scenario passed but the subsequent Collection quick-facet toggle failed in [49590821875](https://github.com/MasynNay/aftertone/actions/runs/49590821875). Full feature CI was unsuccessful. Discovery-only related-artist callbacks previously could rebuild unrelated views; guard those redraws and preserve exact Collection shortcut focus on necessary redraws. This addresses a plausible race, not a confirmed root cause. Keep original pointer regression and add repeated pointer and keyboard toggles.
+
+Journey stops now support explicit reversible completion marks, retained through reordering and navigation. Search preparation does not complete a stop. The optional portable JSON preview and explicit local download share a minimal versioned projection: ordered artist/genre labels and user completion marks only; no track IDs, profile data, internal keys, timestamps or provider URLs. No import, automatic sharing or persistence. Shared challenges block edits/downloads; the preview remains expanded through same-view redraws.
+
+Three new Node regressions and expanded cross-browser scenarios cover completion, reorder, undo, preview/download equality, challenge isolation, escaping and unchanged saved progress. Fresh exact-head CI required. Integrated head `bd84437` remains independently green and untouched.
+
+Next: retrospective aggregate preview/export, deliberate journey reset with undo, measured browser performance, physical-device and screen-reader acceptance, theme contrast, and release/provider review. Prioritize release quality over indefinite feature expansion. No production merge or deployment.
+
 ## Connection History and scale regression — December 15, 2026
 
 Exact previous feature head `e6e0d87` passed [49452266608](https://github.com/MasynNay/aftertone/actions/runs/49452266608): 635/635 Node tests, static build, Chromium, Firefox and screenshot artifacts, including Journey Builder and evidence continuity. Integrated release head `bd84437` remains independently green.
