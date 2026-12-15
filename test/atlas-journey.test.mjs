@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {discoveryAtlas} from '../app/src/discovery-atlas.mjs';
-import {ATLAS_JOURNEY_LIMIT,atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft,atlasJourneyExport} from '../app/src/atlas-journey.mjs';
+import {ATLAS_JOURNEY_LIMIT,atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft,atlasJourneyExport,atlasJourneyReset,atlasJourneyUndoReset} from '../app/src/atlas-journey.mjs';
 import {createViews} from '../app/public/views.js';
 import {createInitialState} from '../app/src/taste.mjs';
 
@@ -112,4 +112,30 @@ test('journey completion and portable preview are escaped, challenge-safe and ma
   const challenge=createViews({...args,challengeIds:['deezer:1']}).renderTaste();
   assert.match(challenge,/data-action="atlas-journey-toggle-completed"[^>]+disabled/);
   assert.match(challenge,/data-action="atlas-journey-export"[^>]+disabled/);
+});
+
+test('clear and undo restore the exact route and completion without aliasing or replacing a new route',()=>{
+ const plan=[{key:'beta',artist:'Beta',genre:'Rock',completed:true},{key:'alpha',artist:'Alpha',genre:'Jazz'}];
+ const reset=atlasJourneyReset(plan);
+ assert.deepEqual(reset.plan,[]);assert.deepEqual(reset.undo,plan);
+ assert.notEqual(reset.undo,plan);assert.notEqual(reset.undo[0],plan[0]);
+ const restored=atlasJourneyUndoReset(reset.plan,reset.undo);
+ assert.deepEqual(restored.plan,plan);assert.equal(restored.undo,null);
+ assert.notEqual(restored.plan[0],reset.undo[0]);
+ assert.deepEqual(atlasJourneyUndoReset(plan,reset.undo),{plan,undo:reset.undo});
+ assert.deepEqual(atlasJourneyReset([]),{plan:[],undo:null});
+ assert.deepEqual(atlasJourneyUndoReset([],null),{plan:[],undo:null});
+ const unexportable=[{key:'alpha',artist:'Alpha',genre:'Rock'+String.fromCharCode(10)}];
+ assert.equal(atlasJourneyExport(unexportable),null);
+ const cleared=atlasJourneyReset(unexportable);
+ assert.deepEqual(atlasJourneyUndoReset(cleared.plan,cleared.undo).plan,unexportable);
+});
+test('journey clear and undo controls reflect route state and challenge restrictions',()=>{
+ const state={...createInitialState(),history:[]},plan=[{key:'alpha',artist:'Alpha',genre:'Rock',completed:true}];
+ const args={state,catalog:[],current:null,allGenres:['all']};
+ const active=createViews({...args,atlasJourney:plan}).renderTaste();
+ assert.match(active,/data-action="atlas-journey-reset"/);assert.doesNotMatch(active,/data-action="atlas-journey-undo-reset"/);
+ const cleared=createViews({...args,atlasJourneyUndo:plan}).renderTaste();
+ assert.match(cleared,/data-action="atlas-journey-undo-reset"/);assert.doesNotMatch(cleared,/data-action="atlas-journey-reset"/);
+ assert.match(createViews({...args,atlasJourneyUndo:plan,challengeIds:['deezer:1']}).renderTaste(),/data-action="atlas-journey-undo-reset"[^>]*disabled/);
 });
