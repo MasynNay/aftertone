@@ -1,3 +1,20 @@
+## Release hardening: verified scale baseline and Atlas accessibility — December 15, 2026
+
+Exact prior feature head `ff80dc1` passed [49613028246](https://github.com/MasynNay/aftertone/actions/runs/49613028246): 647/647 Node tests, static build, both complete browser suites and screenshot artifacts. Retrospective preview/download, reversible journey reset, original Collection quick-filter regression, and 1k/5k browser checks passed. Deployment skipped.
+
+Observed synchronous navigation + forced layout on CI at 320px:
+
+| Retained decisions | Chromium | Firefox | Atlas descendants |
+| --- | ---: | ---: | ---: |
+| 1,000 | 37.3 ms | 64.0 ms | 360 |
+| 5,000 | 99.4 ms | 124.0 ms | 360 |
+
+These are individual synthetic-run measurements, not network/paint timings, percentiles, or physical-device benchmarks. Full evidence coverage and unchanged storage verified. No optimization claim beyond the bounded output.
+
+Atlas-only styling improves contrast, rem-based copy and controls, pressed state visibility, focus on native disclosures/headings, forced-colors selected controls, and wrapping of long content. Existing global theme palettes are unchanged. Stale graph selections are rejected; if an exact focused Atlas control disappears during a same-view rebuild, focus falls back to the Atlas heading only when stranded on body. Journey download requires its preview disclosure to be open. Two structural regressions and expanded browser checks sample actual computed colors across all 20 themes (4.5:1 threshold for four text roles), and test 200% root text sizing with expanded Atlas panels and visible disclosure focus at 640px. This is targeted coverage, not full WCAG conformance, actual browser zoom, or assistive-technology certification. Fresh exact-head CI required.
+
+Remaining gates: review new cross-theme and reflow results, actual phone/desktop zoom and screen-reader checks, provider availability/rights, then release acceptance. Feature scope remains frozen. Integrated head `bd84437` stays independently verified and unchanged. No production merge/deployment.
+
 ## Release hardening: reversible journey reset and browser scale checks — December 15, 2026
 
 Prior retrospective head `4a8e767` passed 645/645 Node tests and static build, but Chromium halted on an ambiguous shared CSS-class selector in the journey export test ([49608238847](https://github.com/MasynNay/aftertone/actions/runs/49608238847)); Firefox did not execute. Scheduled test repair `84cc9d3` scopes each export preview independently. Its notes were relocated from shared release documentation to this feature-specific file, restoring merge compatibility with the independently verified integrated release candidate. No assertions were removed. Fresh full CI remains necessary.
