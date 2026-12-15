@@ -1786,7 +1786,21 @@ def check_discovery_atlas(browser, base):
         require(enlarged["font"]>=26 and not enlarged["overflow"] and enlarged["outside"]==0,
                 f"Atlas text enlargement did not reflow: {enlarged}")
         page.evaluate("document.documentElement.style.fontSize=''")
+        if os.environ.get("AFTERTONE_VISUAL_REVIEW")=="1" and browser.browser_type.name=="chromium":
+            ARTIFACTS.mkdir(parents=True,exist_ok=True)
+            # Capture only synthetic-data feature panels rather than an
+            # enormous full-page image of the maximum-history Taste view.
+            for width,height,suffix in [(390,844,"mobile"),(1440,900,"desktop")]:
+                page.set_viewport_size({"width":width,"height":height})
+                for selector,name in [(".atlas-graph","network"),(".atlas-journey","journey"),
+                                      (".atlas-retrospective","retrospective")]:
+                    target=page.locator(selector)
+                    require(target.is_visible(),f"Missing Atlas review panel {name}")
+                    target.screenshot(path=str(ARTIFACTS/f"atlas-{name}-{suffix}.png"),timeout=TIMEOUT)
         print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey, retrospective, scale, themes and text enlargement")
+    except Exception:
+        screenshot(page,f"FAILED-discovery-atlas-{browser.browser_type.name}")
+        raise
     finally:
         context.close()
 
