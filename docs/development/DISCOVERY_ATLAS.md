@@ -1,3 +1,15 @@
+## Connection History and scale regression — December 15, 2026
+
+Exact previous feature head `e6e0d87` passed [49452266608](https://github.com/MasynNay/aftertone/actions/runs/49452266608): 635/635 Node tests, static build, Chromium, Firefox and screenshot artifacts, including Journey Builder and evidence continuity. Integrated release head `bd84437` remains independently green.
+
+Selecting an observed graph connection now opens an independent seven-/thirty-day comparison of adjacent UTC calendar windows. Both Keep and Pass are included regardless of the browsing lens. Comparison counts the latest retained decision per song using the same identity and metadata resolution rules as the Atlas, never resurrects overwritten choices, and discloses unknown/future dates, older excluded choices, coverage across each window and retained/catalog label provenance. Empty windows show no recorded choices rather than a fabricated percentage. The current day is incomplete. Count differences and shared-scale bars are descriptive evidence, not inferred listening time, causal trends or statistical confidence. The lens remains tab-only and no storage/network writes are added.
+
+Four new model/view regressions cover exact date boundaries, duplicate identities, missing/future timestamps, coverage, metadata fallback, sparse windows, escaping, independent filters and 10,000 synthetic distinct artist–genre pairs. Expanded browser scenarios exercise period changes, keyboard focus, deselection, filter reset, shared graph evidence and narrow layout. The synthetic scale test asserts counts and bounded output, not a latency benchmark. Fresh exact-head CI required.
+
+Next: explicitly mark/unmark journey stops as completed, preserve progress during reorder, review optional local route export and intentional reset, then build retrospective preview/export. Add measured browser performance on large histories, physical-device and screen-reader verification, theme contrast checks and remaining release/provider authorization gates.
+
+No production merge or deployment.
+
 ## Journey Builder and evidence continuity — December 14, 2026
 
 Exact prior feature head `9035ad5` passed [49224239922](https://github.com/MasynNay/aftertone/actions/runs/49224239922): 632/632 Node tests, static build, Chromium, Firefox (including graph, filters, bridges and explicit search) and screenshots. Integrated release head `bd84437` remains independently green and unchanged.
