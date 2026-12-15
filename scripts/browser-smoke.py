@@ -1363,6 +1363,49 @@ def check_discovery_atlas(browser, base):
         before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
                 "Atlas invented missing evidence or lost known metadata")
+        retrospective=page.locator('.atlas-retrospective')
+        retrospective.locator('.atlas-retrospective-export summary').click()
+        retro_preview=retrospective.locator('.atlas-journey-export-preview')
+        default_report=json.loads(retro_preview.inner_text())
+        require(default_report["choices"]["total"]==3 and default_report["choices"]["keeps"]==1 and
+                default_report["choices"]["passes"]==2 and default_report["coverage"]["withBoth"]==2 and
+                "highlights" not in default_report and "lifetimeMilestones" not in default_report and
+                "Atlas Artist" not in retro_preview.inner_text() and "deezer:991" not in retro_preview.inner_text(),
+                "Default retrospective disclosed labels or miscounted evidence")
+        retro_week=retrospective.locator('[data-action="atlas-retrospective-period"][data-value="7"]')
+        retro_week.focus()
+        page.keyboard.press("Enter")
+        week_report=json.loads(retro_preview.inner_text())
+        require(week_report["choices"]["total"]==2 and week_report["scope"]["excludedChoices"]==1 and
+                retro_week.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-retrospective-period'") and
+                retrospective.locator('.atlas-retrospective-export').evaluate("(el) => el.open"),
+                "Retrospective date selection lost focus, preview, or scope")
+        labels=retrospective.locator('[data-action="atlas-retrospective-labels"]')
+        labels.click()
+        milestones=retrospective.locator('[data-action="atlas-retrospective-milestones"]')
+        milestones.click()
+        optional=json.loads(retro_preview.inner_text())
+        require(optional["highlights"]["artists"][0]["label"]=="Atlas Artist" and
+                optional["highlights"]["artists"][0]["keeps"]==1 and
+                "lifetimeMilestones" in optional and
+                "Atlas Song A" not in retro_preview.inner_text(),
+                "Optional retrospective content is incorrect or exposed track titles")
+        with page.expect_download(timeout=TIMEOUT) as download_info:
+            retrospective.locator('[data-action="atlas-retrospective-export"]').click()
+        require(json.loads(Path(download_info.value.path()).read_text(encoding="utf-8"))==optional,
+                "Downloaded retrospective diverged from reviewed snapshot")
+        labels.click()
+        milestones.click()
+        require("highlights" not in json.loads(retro_preview.inner_text()) and
+                "lifetimeMilestones" not in json.loads(retro_preview.inner_text()),
+                "Opting out did not remove optional export content")
+        require(page.locator('[data-action="atlas-period"][data-value="all"]').get_attribute("aria-pressed")=="true" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Retrospective controls changed Atlas filters or saved progress")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Retrospective introduced mobile overflow")
+        retrospective.locator('.atlas-retrospective-export summary').click()
         card=page.locator('.atlas-connection')
         require(card.count()==1 and '1 Keep · 1 Pass' in card.inner_text(),
                 "Atlas did not group the actual artist–genre connection")
