@@ -1522,6 +1522,9 @@ function render() {
     ? focusedOldControl.closest('.atlas-connection').dataset.key:null;
   const atlasFocusedButton=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('button[data-action]')
     ? {...focusedOldControl.dataset}:null;
+  const focusedCollectionShortcut=view==='collection'&&main.contains(focusedOldControl)&&
+    focusedOldControl.matches('[data-action="collection-quick-filter"]')
+    ? {kind:focusedOldControl.dataset.filterKind,value:focusedOldControl.dataset.filterValue}:null;
   const dnaMethod=view==='taste'?main.querySelector('.dna-method'):null;
   const dnaMethodOpen=Boolean(dnaMethod?.open);
   const dnaMethodFocused=Boolean(dnaMethod?.querySelector('summary')===focusedOldControl);
@@ -1689,6 +1692,12 @@ function render() {
     if(replacement&&!replacement.disabled&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
       replacement.focus({preventScroll:true});
   }
+  if(focusedCollectionShortcut&&view==='collection'&&!modal){
+    const replacement=[...main.querySelectorAll('[data-action="collection-quick-filter"]')].find(button=>
+      button.dataset.filterKind===focusedCollectionShortcut.kind&&button.dataset.filterValue===focusedCollectionShortcut.value);
+    if(replacement&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
+      replacement.focus({preventScroll:true});
+  }
   if(oldAtlas&&view==='taste'){
     const replacement=main.querySelector('.discovery-atlas');
     const cards=[...replacement?.querySelectorAll('.atlas-connection')||[]];
@@ -1822,7 +1831,7 @@ function trapModalTab(event) {
 async function findRelatedForPlaylist(version) {
   const signal=relatedRequestScope.signal;
   if (signal.aborted || version!==seedVersion || !activeSeedProfile() || !seedActive) return;
-  relatedLookupStatus='searching'; render();
+  relatedLookupStatus='searching'; if(view==='discover')render();
   // This work is non-blocking. Deezer charts are already playable while the
   // artist graph loads. Two concurrent lookups limit API pressure.
   const choices=activeSeedProfile()?.artists.slice(0,FAVORITE_ARTIST_LIMIT) || [];
@@ -1844,7 +1853,7 @@ async function findRelatedForPlaylist(version) {
           feed.emptyRefills=0;
           // New artists are fetched proactively, not buried behind old queues.
           void loadMore(state.genre,false,true);
-          render();
+          if(view==='discover')render();
         }
       } catch { /* A provider outage must never turn off fresh discovery. */ }
     }
@@ -1852,7 +1861,7 @@ async function findRelatedForPlaylist(version) {
   await Promise.all(Array.from({length:Math.min(2,choices.length)},()=>worker()));
   if(!signal.aborted && seedActive && version===seedVersion) {
     relatedLookupStatus=seedRelated.length ? 'ready' : 'unavailable';
-    render();
+    if(view==='discover')render();
   }
 }
 
@@ -1885,7 +1894,7 @@ async function warmRelatedFromSaved(version) {
       // neighbors even if a former chart-only feed was exhausted.
       const feed=getFeed();feed.hasMore=true;feed.emptyRefills=0;feed.retryAt=0;
       void loadMore(state.genre,false,true);
-      render();
+      if(view==='discover')render();
     }catch{/* Offline graph data must never block playable chart discoveries. */}
   }));
 }
@@ -1915,7 +1924,7 @@ async function expandRelatedFromLike(track,version) {
     feed.hasMore=true;
     feed.emptyRefills=0;
     if(!searchQuery) void loadMore(state.genre,false,true);
-    render();
+    if(view==='discover')render();
   } catch { /* Discovery continues even if the similar-artist API is down. */ }
 }
 
