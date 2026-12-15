@@ -1,3 +1,21 @@
+## Release hardening: reversible journey reset and browser scale checks — December 15, 2026
+
+Prior retrospective head `4a8e767` passed 645/645 Node tests and static build, but Chromium halted on an ambiguous shared CSS-class selector in the journey export test ([49608238847](https://github.com/MasynNay/aftertone/actions/runs/49608238847)); Firefox did not execute. Scheduled test repair `84cc9d3` scopes each export preview independently. Its notes were relocated from shared release documentation to this feature-specific file, restoring merge compatibility with the independently verified integrated release candidate. No assertions were removed. Fresh full CI remains necessary.
+
+Implemented deliberate Clear journey / Undo clear journey actions. Undo restores exact stop order and completion marks from a copied, tab-only snapshot, even when a genre label is not exportable. A newly added stop invalidates the old snapshot; reload discards it. Shared challenges block both controls. Saved choices and playlists are unaffected. Two new Node regressions plus browser coverage exercise reset, undo, focus, completion restoration and replacement-route invalidation.
+
+Browser smoke now measures synchronous navigation + forced layout of the actual built Taste view at 1,000 and 5,000 retained fictional choices (5,000 is the current persisted history cap), in Chromium and Firefox at 320px. Logs print elapsed milliseconds and Atlas descendant count. Checks require complete evidence totals, 16 connection disclosures, eight graph edges, six bridge controls, fewer than 500 Atlas descendants, no horizontal overflow, and unchanged session storage. A broad 10-second guard detects gross hangs; this is not a product latency target, network or paint measurement. The 10,000-choice model regression remains separate. Measurements are pending CI and must be reviewed before making performance claims.
+
+Release acceptance:
+- [ ] Exact feature-head Node/build and complete Chromium/Firefox suites green, including retrospective preview/download and original Collection filter regression.
+- [ ] Record 1k/5k browser measurements, investigate outliers, and measure actual mobile device responsiveness.
+- [ ] Verify keyboard-only use, screen reader announcements, 200% text/zoom, narrow displays and theme contrast.
+- [ ] Validate live provider availability, playback permissions and redistribution constraints separately from mocked browser tests.
+- [ ] Review integrated candidate and Atlas PR together; no independent overlapping merges or deployment until explicitly ready.
+- [ ] Publish clear release notes and known limitations after verified acceptance.
+
+Scope freeze: prioritize stability and usability rather than further major feature expansion. Integrated head `bd84437` remains unchanged; no production merge or deployment.
+
 ## December 15 — retrospective browser regression repair
 
 - Exact Atlas head `4a8e767` failed [49608238847](https://github.com/MasynNay/aftertone/actions/runs/49608238847) after Node/build and Chromium provider recovery checks passed. Journey JSON preview locator matched both journey and retrospective previews because they share a styling class. Firefox was skipped.
