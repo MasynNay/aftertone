@@ -20,6 +20,7 @@ export function atlasJourneyEdit(plan,key,operation){
   const index=plan.findIndex(stop=>stop.key===key);
   if(index<0)return plan;
   if(operation==='remove')return plan.filter((_,i)=>i!==index);
+  if(operation==='toggle-completed')return plan.map((stop,i)=>i===index?{...stop,completed:!stop.completed}:stop);
   const step=operation==='up'?-1:operation==='down'?1:0;
   const target=index+step;
   if(!step||target<0||target>=plan.length)return plan;
@@ -31,4 +32,20 @@ export function atlasJourneyEdit(plan,key,operation){
 export function atlasJourneyDraft(plan,key){
   const stop=plan.find(item=>item.key===key);
   return stop&&knownArtist(stop.artist)===stop.key?safeDraft(stop.artist):'';
+}
+
+/** Export only explicit route labels and self-reported completion. The
+ * preview and download share this exact projection. No track identifiers,
+ * timestamps, saved profile, provider URLs or internal normalized keys. */
+export function atlasJourneyExport(plan){
+  if(!Array.isArray(plan)||!plan.length||plan.length>ATLAS_JOURNEY_LIMIT)return null;
+  const seen=new Set(),stops=[];
+  for(const stop of plan){
+    if(!stop||seen.has(stop.key)||!atlasJourneyDraft(plan,stop.key)||
+      typeof stop.genre!=='string'||!stop.genre.trim()||stop.genre.length>30||
+      /[\u0000-\u001f\u007f]/.test(stop.genre))return null;
+    seen.add(stop.key);
+    stops.push({artist:stop.artist,genre:stop.genre,completed:stop.completed===true});
+  }
+  return {format:'aftertone-journey',version:1,stops};
 }
