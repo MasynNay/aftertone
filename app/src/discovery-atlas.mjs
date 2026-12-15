@@ -5,6 +5,7 @@
 import {knownArtist,signalKey} from './discovery/adaptive-ranking.mjs';
 import {journalDateKey} from './listening-journal.mjs';
 export const ATLAS_PERIODS=Object.freeze(['all','7','30']);
+export const ATLAS_HISTORY_PERIODS=Object.freeze(['7','30']);
 export const ATLAS_DIRECTIONS=Object.freeze(['all','like','pass']);
 export const ATLAS_PAIR_LIMIT=16;
 export const ATLAS_SAMPLE_LIMIT=3;
@@ -12,17 +13,29 @@ export const ATLAS_GRAPH_LIMIT=8;
 export const ATLAS_BRIDGE_GENRE_LIMIT=6;
 export const ATLAS_BRIDGE_ARTIST_LIMIT=6;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
-export function discoveryAtlas(history=[],catalog=[],{period='all',direction='all',now=Date.now()}={}){
-  const selectedPeriod=ATLAS_PERIODS.includes(period)?period:'all';
-  const selectedDirection=ATLAS_DIRECTIONS.includes(direction)?direction:'all';
-  const clock=journalDateKey(now,now)?now:Date.now();
-  const cutoff=selectedPeriod==='all'?null:(Math.floor(clock/86400000)-Number(selectedPeriod)+1)*86400000;
+function retainedAtlasEvidence(history,catalog){
   const latest=new Map(),byId=new Map();
   for(const t of catalog)if(t?.id&&!byId.has(t.id))byId.set(t.id,t);
   for(const e of history)if(typeof e?.id==='string'&&e.id.trim()&&['like','pass'].includes(e.action)){
     // Move repeated identities to their most recent observed position.
     latest.delete(e.id);latest.set(e.id,e);
   }
+  return {latest,byId};
+}
+function atlasLabels(e,byId){
+    const track=byId.get(e.id);
+    const artist=clean(e.artist,180),genre=clean(e.genre,30);
+    const artistLabel=knownArtist(artist)?artist:clean(track?.artist,180);
+    const genreLabel=signalKey(genre)?genre:clean(track?.genre,30);
+    const a=knownArtist(artistLabel),g=signalKey(genreLabel);
+  return {track,artist,genre,artistLabel,genreLabel,a,g};
+}
+export function discoveryAtlas(history=[],catalog=[],{period='all',direction='all',now=Date.now()}={}){
+  const selectedPeriod=ATLAS_PERIODS.includes(period)?period:'all';
+  const selectedDirection=ATLAS_DIRECTIONS.includes(direction)?direction:'all';
+  const clock=journalDateKey(now,now)?now:Date.now();
+  const cutoff=selectedPeriod==='all'?null:(Math.floor(clock/86400000)-Number(selectedPeriod)+1)*86400000;
+  const {latest,byId}=retainedAtlasEvidence(history,catalog);
   const artists=new Set(),genres=new Set(),pairs=new Map();
   let withArtist=0,withGenre=0,withBoth=0,decisions=0,undated=0,outside=0,otherDirection=0;
   for(const e of latest.values()){
@@ -31,11 +44,7 @@ export function discoveryAtlas(history=[],catalog=[],{period='all',direction='al
     if(cutoff!==null&&(!dated||e.at<cutoff)){outside++;continue;}
     if(selectedDirection!=='all'&&e.action!==selectedDirection){otherDirection++;continue;}
     decisions++;
-    const track=byId.get(e.id);
-    const artist=clean(e.artist,180),genre=clean(e.genre,30);
-    const artistLabel=knownArtist(artist)?artist:clean(track?.artist,180);
-    const genreLabel=signalKey(genre)?genre:clean(track?.genre,30);
-    const a=knownArtist(artistLabel),g=signalKey(genreLabel);
+    const {track,artist,genre,artistLabel,genreLabel,a,g}=atlasLabels(e,byId);
     if(a){artists.add(a);withArtist++;}
     if(g){genres.add(g);withGenre++;}
     if(!a||!g)continue;
@@ -103,4 +112,36 @@ export function atlasBridgeSearchDraft(model,genreKey,artistKey){
   const value=row?.artist;
   return typeof value==='string'&&knownArtist(value)&&value.length<=90&&
     !/[\u0000-\u001f\u007f]/.test(value)?value:'';
+}
+
+/** Compare a selected observed pair over adjacent nonoverlapping UTC windows.
+ * Like the Atlas, count the latest retained choice per identity, NOT historical
+ * events overwritten by later choices. Independent of the browsing lenses. */
+export function atlasConnectionHistory(history=[],catalog=[],key='',{period='7',now=Date.now()}={}){
+  if(typeof key!=='string'||!key)return null;
+  const days=ATLAS_HISTORY_PERIODS.includes(period)?Number(period):7;
+  const clock=journalDateKey(now,now)?now:Date.now(),day=86400000;
+  const today=Math.floor(clock/day)*day,start=today-(days-1)*day,prior=start-days*day;
+  const date=at=>new Date(at).toISOString().split('T')[0];
+  const window=(from,to)=>({from:date(from),to:date(to),allChoices:0,identifiedChoices:0,keeps:0,passes:0,total:0,historyLabels:0,catalogLabels:0});
+  const current=window(start,today),previous=window(prior,start-day);
+  let undated=0,pairUndated=0,pairOutside=0,observed=false;
+  const {latest,byId}=retainedAtlasEvidence(history,catalog);
+  for(const e of latest.values()){
+    const {artist,genre,a,g}=atlasLabels(e,byId);
+    const matches=Boolean(a&&g&&JSON.stringify([a,g])===key);
+    if(matches)observed=true;
+    if(!journalDateKey(e.at,clock)){undated++;if(matches)pairUndated++;continue;}
+    if(e.at<prior){if(matches)pairOutside++;continue;}
+    const w=e.at>=start?current:previous;
+    w.allChoices++;
+    if(a&&g)w.identifiedChoices++;
+    if(!matches)continue;
+    w.total++;w[e.action==='like'?'keeps':'passes']++;
+    w[knownArtist(artist)&&signalKey(genre)?'historyLabels':'catalogLabels']++;
+  }
+  if(!observed)return null;
+  for(const w of [current,previous])w.keepRate=w.total?Math.round(100*w.keeps/w.total):null;
+  return {days,current,previous,undated,pairUndated,pairOutside,
+    change:{total:current.total-previous.total,keeps:current.keeps-previous.keeps,passes:current.passes-previous.passes}};
 }
