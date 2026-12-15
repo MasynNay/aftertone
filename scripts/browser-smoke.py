@@ -1574,7 +1574,10 @@ def check_discovery_atlas(browser, base):
         require(stops.first.locator('[data-action="atlas-journey-toggle-completed"]').get_attribute("aria-pressed")=="true",
                 "Reordering lost the completed artist identity")
         page.locator('.atlas-journey-export summary').click()
-        preview=page.locator('.atlas-journey-export-preview')
+        # Both exports deliberately share styling; scope by semantic panel.
+        preview=page.locator('.atlas-journey-export .atlas-journey-export-preview')
+        require(preview.count()==1 and retro_preview.count()==1,
+                "Journey and retrospective must each expose exactly one export preview")
         expected={"format":"aftertone-journey","version":1,"stops":[
             {"artist":"Atlas Bridge Artist","genre":"Rock","completed":True},
             {"artist":"Atlas Artist","genre":"Rock","completed":False}]}
