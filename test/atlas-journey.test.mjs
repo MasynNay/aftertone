@@ -47,7 +47,7 @@ test('journey editing is immutable, reversible, bounded, and keeps chosen stops 
 test('journey view escapes names, exposes ordered controls, and disables actions during shared challenges',()=>{
   const history=[event('a','<Alpha>'),event('b','Beta','Rock','pass')];
   const model=discoveryAtlas(history);
-  const plan=atlasJourneyAdd(atlasJourneyAdd([],model,'rock','<alpha>'),model,'rock','beta');
+  const plan=atlasJourneyAdd(atlasJourneyAdd([],model,'rock','alpha'),model,'rock','beta');
   assert.equal(plan.length,2);
   const state={...createInitialState(),history};
   const args={state,catalog:[],current:null,allGenres:['all'],atlasBridgeKey:'rock',atlasJourney:plan};
