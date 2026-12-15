@@ -3473,3 +3473,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .atlas-bridge-artists li>div{flex:1 1 190px;min-width:0;}
 .atlas-bridge-artists p{margin:4px 0;}
 .atlas-bridge-artists button{min-height:44px;white-space:normal;max-width:100%;}
+
+.atlas-journey{min-width:0;margin:20px 0;padding:14px;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere;}
+.atlas-journey-stops{padding-inline-start:24px;margin:12px 0;display:grid;gap:12px;}
+.atlas-journey-stops li{padding:10px 0;border-bottom:1px solid var(--border);min-width:0;}
+.atlas-journey-stops li p{margin:4px 0 8px;}
+.atlas-journey-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;}
+.atlas-journey-actions button{min-height:44px;min-width:44px;white-space:normal;max-width:100%;}
+[data-action="atlas-journey-add"][aria-disabled="true"]{opacity:.65;cursor:default;}
