@@ -1596,6 +1596,21 @@ def check_discovery_atlas(browser, base):
         page.locator('[data-action="atlas-direction"][data-value="like"]').click()
         require(stops.count()==2 and page.locator('[data-action="atlas-journey-add"]').count()==0,
                 "Changing Atlas lenses deleted chosen journey stops")
+        # Clear is explicit, and Undo must preserve the exact selected order.
+        completion.click()
+        clear=page.locator('[data-action="atlas-journey-reset"]')
+        clear.focus()
+        page.keyboard.press("Enter")
+        undo=page.locator('[data-action="atlas-journey-undo-reset"]')
+        require(stops.count()==0 and undo.is_visible() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-undo-reset'"),
+                "Clear journey lost its undo or keyboard focus")
+        page.keyboard.press("Enter")
+        require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist" and
+                completion.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-reset'"),
+                "Undo clear did not restore ordered route and completion")
+        completion.click()
         page.locator('[data-action="atlas-direction"][data-value="all"]').click()
         bridge.click()
         page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
@@ -1603,6 +1618,16 @@ def check_discovery_atlas(browser, base):
                 "Journey removal changed the wrong stop")
         require(add_first.get_attribute("aria-disabled")=="false",
                 "Removed artist could not be added again")
+        # A replacement journey must invalidate the old clear snapshot.
+        page.locator('[data-action="atlas-journey-reset"]').click()
+        add_first.click()
+        require(page.locator('[data-action="atlas-journey-undo-reset"]').count()==0 and
+                stops.first.locator('strong').inner_text()=="Atlas Artist",
+                "New route retained a stale clear undo")
+        page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
+        add_second.click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Replacement route did not rebuild from explicit choices")
         require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
                 "Journey introduced narrow-screen overflow")
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
