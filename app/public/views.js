@@ -9,7 +9,7 @@ import {collectionInsights} from '../src/collection-insights.mjs';
 import {listeningRecap,tasteEvolution} from '../src/listening-recap.mjs';
 import {listeningJournal} from '../src/listening-journal.mjs';
 import {discoveryTrails} from '../src/discovery-trails.mjs';
-import {discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft} from '../src/discovery-atlas.mjs';
+import {discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft,atlasConnectionHistory} from '../src/discovery-atlas.mjs';
 import {ATLAS_JOURNEY_LIMIT,atlasJourneyDraft} from '../src/atlas-journey.mjs';
 import {eligibleChallengeTracks,challengeLibraryPage,defaultChallengeDraft,reconcileChallengeDraft,MAX_CHALLENGE_TRACKS} from '../src/challenge-draft.mjs';
 import {PREVIEW_LIMITS,budgetLabel,previewBudget} from '../src/discovery/preview-budget.mjs';
@@ -35,7 +35,7 @@ export const TASTE_SECTIONS=Object.freeze([
   ['journal-heading','Listening Journal']
 ].map(row=>Object.freeze(row)));
 
-export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds=[], challengeResponses=[], challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='',sessionRecap=null,atlasPeriod='all',atlasDirection='all',atlasSelectedKey='',atlasBridgeKey='',atlasJourney=[] }) {
+export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds=[], challengeResponses=[], challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='',sessionRecap=null,atlasPeriod='all',atlasDirection='all',atlasSelectedKey='',atlasBridgeKey='',atlasJourney=[],atlasHistoryPeriod='7' }) {
   // One index per render avoids searching the full catalog for every saved
   // song. Keep the FIRST matching entry, matching the previous .find behavior.
   let byId=null;
@@ -557,6 +557,20 @@ function renderAchievements(){
 function tasteReturn(){
   return '<div class="taste-section-return"><button type="button" class="secondary-button" data-action="taste-section" data-target="taste-nav-heading">↑ Back to Taste Map navigation</button></div>';
 }
+function renderAtlasConnectionHistory(row){
+  const comparison=atlasConnectionHistory(state.history,catalog,row.key,{period:atlasHistoryPeriod});
+  if(!comparison)return '';
+  const {current,previous,change}=comparison;
+  const signed=n=>n>0?`+${n}`:String(n);
+  const max=Math.max(1,current.total,previous.total);
+  const periodCard=(label,w)=>`<div class="atlas-history-window"><h5>${label}</h5><p class="journal-copy">${html(w.from)} – ${html(w.to)} UTC</p><strong>${w.total} ${w.total===1?'choice':'choices'}</strong><div class="atlas-history-bar" aria-hidden="true"><span class="atlas-history-keep" style="width:${100*w.keeps/max}%"></span><span class="atlas-history-pass" style="width:${100*w.passes/max}%"></span></div><p>${w.keeps} Keep · ${w.passes} Pass${w.keepRate===null?'':` · ${w.keepRate}% Keep`}</p><p class="journal-copy">${w.identifiedChoices} of ${w.allChoices} total choices in this window have both labels. This connection: ${w.historyLabels} retained label pairs · ${w.catalogLabels} with catalog fallback.</p>${w.total?'':'<p class="empty-micro">No recorded choices for this connection in this window.</p>'}</div>`;
+  return `<section class="atlas-history" aria-labelledby="atlas-history-heading"><h4 id="atlas-history-heading">Connection History</h4><p class="journal-copy">Compare the latest retained decision per song for ${html(row.artist)} ↔ ${html(row.genre)} across adjacent UTC calendar windows. Includes both Keep and Pass regardless of the Atlas browsing filters. Today is incomplete; zero recorded choices does not mean you did not listen.</p>
+    <div class="mission-controls" role="group" aria-label="Connection history comparison period">${[['7','7-day comparison'],['30','30-day comparison']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-history-period" data-value="${id}" aria-pressed="${comparison.days===Number(id)}">${label}</button>`).join('')}</div>
+    <div class="atlas-history-grid">${periodCard('Previous window',previous)}${periodCard('Current window',current)}</div>
+    <p id="atlas-history-change" role="status" aria-live="polite" aria-atomic="true">Change in recorded choices: ${signed(change.total)} total · ${signed(change.keeps)} Keep · ${signed(change.passes)} Pass.</p>
+    <p class="journal-copy">${comparison.pairUndated} choices for this connection have unknown/future dates; ${comparison.pairOutside} are older than both windows. ${comparison.undated} undated or future-dated choices across retained history are excluded from comparison. Counts describe available evidence, not changes in listening time or statistical confidence.</p>
+  </section>`;
+}
 function renderAtlasGraph(model){
   const graph=atlasEvidenceGraph(model,atlasSelectedKey);
   if(!graph.edges.length)return '';
@@ -573,6 +587,7 @@ function renderAtlasGraph(model){
     </svg>
     <div class="atlas-edge-controls" role="group" aria-label="Select a network connection">${graph.edges.map(edge=>`<button type="button" class="secondary-button atlas-edge-choice" data-action="atlas-edge" data-key="${html(edge.key)}" aria-pressed="${edge.selected}" aria-controls="atlas-edge-evidence"><strong>${html(edge.artist)} ↔ ${html(edge.genre)}</strong><span>${edge.total} ${edge.total===1?'choice':'choices'}</span></button>`).join('')}</div>
     <div id="atlas-edge-evidence" class="atlas-edge-evidence" role="region" aria-label="Selected connection evidence" tabindex="-1">${graph.selected?`<h4>${html(graph.selected.artist)} ↔ ${html(graph.selected.genre)}</h4><p>${graph.selected.keeps} Keep · ${graph.selected.passes} Pass. Both labels retained in history: ${graph.selected.historyLabels}; at least one label recovered from loaded catalog: ${graph.selected.catalogLabels}.</p><ul class="atlas-samples">${graph.selected.samples.map(item=>`<li><strong>${item.action==='like'?'Keep':'Pass'}</strong> <span>${html(item.title||'Song details unavailable')}</span></li>`).join('')}</ul>`:'<p class="journal-copy">Select a connection to view its actual listening evidence.</p>'}</div>
+    ${graph.selected?renderAtlasConnectionHistory(graph.selected):''}
   </section>`;
 }
 function renderAtlasBridges(model){
