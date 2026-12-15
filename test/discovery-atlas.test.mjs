@@ -198,3 +198,23 @@ test('connection history UI shows independent windows and escaped labels only fo
  assert.doesNotMatch(createViews({...args,atlasSelectedKey:''}).renderTaste(),/id="atlas-history-heading"/);
  assert.equal(JSON.stringify(state),before);
 });
+
+test('large synthetic Atlas history retains complete totals while graph, bridge and comparison displays stay bounded',()=>{
+ const now=Date.UTC(2026,11,15,12);
+ const history=Array.from({length:10000},(_,i)=>e('large-'+i,{
+   artist:'Artist '+(i%250),genre:'Genre '+Math.floor(i/250),
+   action:i%4===0?'pass':'like',at:now-(i%50)*86400000
+ }));
+ const model=discoveryAtlas(history,[],{now});
+ assert.equal(model.totalRetained,10000);assert.equal(model.withBoth,10000);
+ assert.equal(model.totalPairs,10000);assert.equal(model.rows.length,ATLAS_PAIR_LIMIT);
+ assert.equal(model.bridges.totalGenres,40);assert.equal(model.bridges.groups.length,ATLAS_BRIDGE_GENRE_LIMIT);
+ assert.ok(model.bridges.groups.every(g=>g.artistCount===250&&g.total===250&&g.artists.length===ATLAS_BRIDGE_ARTIST_LIMIT));
+ const graph=atlasEvidenceGraph(model);
+ assert.equal(graph.edges.length,ATLAS_GRAPH_LIMIT);assert.equal(graph.omitted,10000-ATLAS_GRAPH_LIMIT);
+ const comparison=atlasConnectionHistory(history,[],model.rows[0].key,{period:'30',now});
+ assert.equal(comparison.current.allChoices,6000);assert.equal(comparison.previous.allChoices,4000);
+ assert.equal(comparison.current.total+comparison.previous.total,1);
+ assert.equal(comparison.current.identifiedChoices,6000);
+ assert.equal(comparison.previous.identifiedChoices,4000);
+});
