@@ -56,6 +56,9 @@ export function atlasJourneyReset(plan){
   return plan.length?{plan:[],undo:plan.map(stop=>({...stop}))}:{plan,undo:null};
 }
 export function atlasJourneyUndoReset(plan,undo){
-  if(plan.length||!atlasJourneyExport(undo))return {plan,undo};
+  if(plan.length||!Array.isArray(undo)||!undo.length||undo.length>ATLAS_JOURNEY_LIMIT)return {plan,undo};
+  // Undo restores in-memory stops, not an exported/imported file; a label
+  // that cannot be exported must not make the original route unrecoverable.
+  if(undo.some(stop=>!stop||!atlasJourneyDraft(undo,stop.key))||new Set(undo.map(stop=>stop.key)).size!==undo.length)return {plan,undo};
   return {plan:undo.map(stop=>({...stop})),undo:null};
 }
