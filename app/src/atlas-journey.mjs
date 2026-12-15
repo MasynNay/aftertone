@@ -49,3 +49,13 @@ export function atlasJourneyExport(plan){
   }
   return {format:'aftertone-journey',version:1,stops};
 }
+
+/** Clear is a one-step reversible operation, independent of saved progress.
+ * The caller discards this snapshot when a new stop is added. */
+export function atlasJourneyReset(plan){
+  return plan.length?{plan:[],undo:plan.map(stop=>({...stop}))}:{plan,undo:null};
+}
+export function atlasJourneyUndoReset(plan,undo){
+  if(plan.length||!atlasJourneyExport(undo))return {plan,undo};
+  return {plan:undo.map(stop=>({...stop})),undo:null};
+}
