@@ -1332,7 +1332,7 @@ def check_preview_recovery_keyboard(browser, base):
 def check_discovery_atlas(browser, base):
     """Observed artist/genre evidence is readable, bounded and non-mutating."""
     context=browser.new_context(viewport={"width":320,"height":740},
-                                service_workers="block")
+                                accept_downloads=True,service_workers="block")
     origin=urlsplit(base).netloc
     context.route("**/*",lambda route:route.continue_()
                   if urlsplit(route.request.url).netloc==origin else route.abort())
@@ -1514,6 +1514,13 @@ def check_discovery_atlas(browser, base):
         stops=page.locator('.atlas-journey-stops li')
         require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Artist",
                 "Journey did not preserve insertion order")
+        completion=page.get_by_role("button",name="Completion for Atlas Bridge Artist",exact=True)
+        completion.focus()
+        page.keyboard.press("Enter")
+        require(completion.get_attribute("aria-pressed")=="true" and
+                '1 completed' in page.locator('#atlas-journey-status').inner_text() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-toggle-completed'"),
+                "Explicit completion did not update progress or retain focus")
         earlier=page.get_by_role("button",name="Move Atlas Bridge Artist earlier",exact=True)
         earlier.focus()
         page.keyboard.press("Enter")
@@ -1521,6 +1528,25 @@ def check_discovery_atlas(browser, base):
                 earlier.is_disabled() and
                 page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-search'"),
                 "Reordering a stop lost its order or keyboard fallback")
+        require(stops.first.locator('[data-action="atlas-journey-toggle-completed"]').get_attribute("aria-pressed")=="true",
+                "Reordering lost the completed artist identity")
+        page.locator('.atlas-journey-export summary').click()
+        preview=page.locator('.atlas-journey-export-preview')
+        expected={"format":"aftertone-journey","version":1,"stops":[
+            {"artist":"Atlas Bridge Artist","genre":"Rock","completed":True},
+            {"artist":"Atlas Artist","genre":"Rock","completed":False}]}
+        require(json.loads(preview.inner_text())==expected,
+                "Portable preview contains incorrect order or private fields")
+        with page.expect_download(timeout=TIMEOUT) as download_info:
+            page.locator('[data-action="atlas-journey-export"]').click()
+        require(json.loads(Path(download_info.value.path()).read_text(encoding="utf-8"))==expected,
+                "Downloaded journey diverged from preview")
+        completion.click()
+        require(completion.get_attribute("aria-pressed")=="false" and
+                '0 completed' in page.locator('#atlas-journey-status').inner_text() and
+                page.locator('.atlas-journey-export').evaluate("(el) => el.open") and
+                not json.loads(preview.inner_text())["stops"][0]["completed"],
+                "Completion undo failed or left a stale export preview")
         page.locator('[data-action="atlas-direction"][data-value="like"]').click()
         require(stops.count()==2 and page.locator('[data-action="atlas-journey-add"]').count()==0,
                 "Changing Atlas lenses deleted chosen journey stops")
@@ -1557,6 +1583,8 @@ def check_discovery_atlas(browser, base):
         page.locator('#main-nav [data-view="taste"]').click()
         require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
                 "Journey was lost when returning from Discover")
+        require(completion.get_attribute("aria-pressed")=="false",
+                "Preparing a journey search automatically completed the stop")
         shortcut=page.get_by_role("button",name="Prepare search for Atlas Bridge Artist",exact=True)
         shortcut.focus()
         page.keyboard.press("Enter")
@@ -2644,6 +2672,19 @@ def check_collection_genre_mood_filters(browser, base):
                 'Clicking the active quick shortcut did not clear its facet')
         require(page.evaluate("document.activeElement?.dataset?.filterValue==='rock'"),
                 'Keyboard focus was lost when unselecting the quick filter')
+        # Repeated real pointer toggles exercise the original regression.
+        for expected in ('rock','all','rock','all'):
+            quick.click()
+            require(page.locator('#collection-genre').input_value()==expected and
+                    quick.get_attribute('aria-pressed')==str(expected=='rock').lower(),
+                    'Repeated pointer shortcut activation did not toggle its facet')
+        quick.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#collection-genre').input_value()=='rock',
+                'Keyboard quick filter did not activate')
+        page.keyboard.press("Enter")
+        require(page.locator('#collection-genre').input_value()=='all',
+                'Keyboard quick filter did not clear')
         require(page.locator('.collection-grid .track-tile').count()==40,
                 'Quick filter reset did not return to full-library browsing')
         genre=page.locator('#collection-genre')
