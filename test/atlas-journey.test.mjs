@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {discoveryAtlas} from '../app/src/discovery-atlas.mjs';
-import {ATLAS_JOURNEY_LIMIT,atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft} from '../app/src/atlas-journey.mjs';
+import {ATLAS_JOURNEY_LIMIT,atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft,atlasJourneyExport} from '../app/src/atlas-journey.mjs';
 import {createViews} from '../app/public/views.js';
 import {createInitialState} from '../app/src/taste.mjs';
 
@@ -67,4 +67,49 @@ test('journey view escapes names, exposes ordered controls, and disables actions
   assert.match(challenge,/data-action="atlas-journey-search"[^>]+disabled/);
   assert.match(challenge,/data-action="atlas-journey-remove"[^>]+disabled/);
   assert.equal(JSON.stringify({state,plan}),before);
+});
+
+test('completion is explicit, reversible and follows the artist through reorder and removal',()=>{
+  const model=discoveryAtlas([event('a','Alpha'),event('b','Beta')]);
+  const plan=atlasJourneyAdd(atlasJourneyAdd([],model,'rock','alpha'),model,'rock','beta');
+  const marked=atlasJourneyEdit(plan,'beta','toggle-completed');
+  assert.equal(plan[1].completed,undefined);
+  assert.equal(marked[1].completed,true);
+  assert.equal(atlasJourneyDraft(marked,'alpha'),'Alpha');
+  assert.equal(marked[0].completed,undefined);
+  const moved=atlasJourneyEdit(marked,'beta','up');
+  assert.equal(moved[0].completed,true);
+  assert.equal(atlasJourneyEdit(moved,'beta','toggle-completed')[0].completed,false);
+  assert.equal(atlasJourneyEdit(moved,'missing','toggle-completed'),moved);
+  assert.equal(atlasJourneyEdit(moved,'beta','remove')[0].completed,undefined);
+});
+
+test('portable journey exports only ordered labels and explicit completion, with strict validation',()=>{
+  const plan=[{key:'beta',artist:'Beta',genre:'Rock',completed:true,trackId:'deezer:123',at:1},
+    {key:'alpha',artist:'Alpha',genre:'Jazz',completed:false,history:['private']}];
+  const before=JSON.stringify(plan),payload=atlasJourneyExport(plan);
+  assert.deepEqual(payload,{format:'aftertone-journey',version:1,stops:[
+    {artist:'Beta',genre:'Rock',completed:true},{artist:'Alpha',genre:'Jazz',completed:false}]});
+  assert.equal(JSON.stringify(plan),before);
+  assert.equal(atlasJourneyExport([]),null);
+  assert.equal(atlasJourneyExport([...plan,plan[0]]),null);
+  assert.equal(atlasJourneyExport([{key:'beta',artist:'Wrong',genre:'Rock'}]),null);
+  assert.equal(atlasJourneyExport([{key:'beta',artist:'Beta',genre:'Rock'+String.fromCharCode(10)}]),null);
+  assert.equal(atlasJourneyExport(Array(6).fill(plan[0])),null);
+});
+
+test('journey completion and portable preview are escaped, challenge-safe and match the projection',()=>{
+  const state={...createInitialState(),history:[]};
+  const plan=[{key:'alpha',artist:'<Alpha>',genre:'Rock',completed:true}];
+  const args={state,catalog:[],current:null,allGenres:['all'],atlasJourney:plan};
+  const markup=createViews(args).renderTaste();
+  assert.match(markup,/1 of 5 stops planned\. 1 completed/);
+  assert.match(markup,/data-action="atlas-journey-toggle-completed"[^>]+aria-pressed="true"/);
+  assert.match(markup,/Preview portable journey/);
+  assert.match(markup,/&lt;Alpha&gt;/);
+  assert.doesNotMatch(markup,/<Alpha>/);
+  assert.match(markup,/data-action="atlas-journey-export"/);
+  const challenge=createViews({...args,challengeIds:['deezer:1']}).renderTaste();
+  assert.match(challenge,/data-action="atlas-journey-toggle-completed"[^>]+disabled/);
+  assert.match(challenge,/data-action="atlas-journey-export"[^>]+disabled/);
 });
