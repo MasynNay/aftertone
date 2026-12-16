@@ -224,8 +224,10 @@ test('CI caches only the exact pinned Linux browser engines without removing dep
     workflow.indexOf('Install Playwright, Chromium and Firefox'),
     'Browser cache restoration must happen before downloading the pinned browsers');
   assert.match(workflow,/runs-on: ubuntu-24\.04/);
-  assert.match(workflow,/if: github\.event_name != 'pull_request'/,
-    'Pages uploads and production deployment must stay gated separately');
+  assert.match(workflow,/- name: Upload GitHub Pages artifact\r?\n\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/,
+    'Pages artifact uploads must be limited to main outside pull requests');
+  assert.match(workflow,/^  deploy:\r?\n\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/m,
+    'Production deployment must independently be limited to main outside pull requests');
 });
 
 
