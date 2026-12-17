@@ -3522,7 +3522,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .discovery-atlas .secondary-button[aria-pressed="true"]{background:var(--accent);color:var(--accentInk);border-color:var(--accent);box-shadow:none;}
 .discovery-atlas .secondary-button[aria-pressed="true"]:hover{background:var(--accent);color:var(--accentInk);}
 .discovery-atlas .secondary-button[aria-disabled="true"]{opacity:1;cursor:default;border-style:dashed;}
-.discovery-atlas summary:focus-visible,
+/* Keep disclosure focus visible even after pointer-to-keyboard or scripted focus transitions. */
+.discovery-atlas summary:focus,
 #discovery-atlas-heading:focus-visible,
 #atlas-journey-heading:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
 .discovery-atlas .atlas-network text{fill:var(--text);}
@@ -3537,7 +3538,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .discovery-atlas .atlas-connection[open] summary::before{content:"▾";}
 @media (forced-colors:active){
   .discovery-atlas .secondary-button[aria-pressed="true"]{border:2px solid Highlight;outline:1px solid Highlight;}
-  .discovery-atlas summary:focus-visible,.discovery-atlas button:focus-visible{outline-color:Highlight;}
+  .discovery-atlas summary:focus,.discovery-atlas button:focus-visible{outline-color:Highlight;}
 }
 
 .discovery-atlas{min-width:0;overflow-wrap:anywhere;}
