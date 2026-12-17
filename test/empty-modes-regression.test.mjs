@@ -42,7 +42,8 @@ test('already heard preferred artists cannot block unplayed music',async()=>{
   const source=await readFile(new URL('../app/public/main.js',import.meta.url),'utf8');
   assert.match(source,/const heard=new Set\(state\.history\.map\(event=>event\.id\)\)/);
   assert.match(source,/!heard\.has\(track\.id\) && !unvotedPreviews\.has\(track\.id\)/);
-  assert.match(source,/matchesFeed\(track,genre\)/);
+  assert.match(source,/matchesFeed\(track,genre,context\)/);
+  assert.match(source,/const context=feedMatchContext\(genre\);/);
   const available=[track(101,'Harry Styles'),track(102,'Nina Simone')]
     .filter(t=>!new Set(heard.map(h=>h.id)).has(t.id));
   assert.deepEqual(selectAvailablePath(available,'familiar',context).tracks.map(t=>t.artist),['Nina Simone']);
