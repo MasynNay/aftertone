@@ -1770,11 +1770,23 @@ def check_discovery_atlas(browser, base):
         page.locator('.atlas-retrospective-export summary').click()
         page.evaluate("document.documentElement.style.fontSize='200%'")
         summary=page.locator('.atlas-retrospective-export summary')
-        page.keyboard.press("Tab")
+        # Move away and back with the keyboard, rather than relying on a
+        # scripted focus call to establish the browser's keyboard modality.
         summary.focus()
-        focus=summary.evaluate("(el) => ({style:getComputedStyle(el).outlineStyle,width:parseFloat(getComputedStyle(el).outlineWidth)})")
-        require(focus["style"]!="none" and focus["width"]>=2,
-                "Enlarged-text export disclosure has no visible keyboard focus")
+        page.keyboard.press("Shift+Tab")
+        require(not summary.evaluate("(el) => document.activeElement===el"),
+                "Enlarged-text export disclosure trapped keyboard focus")
+        page.keyboard.press("Tab")
+        focus=summary.evaluate("(el) => ({active:document.activeElement===el,style:getComputedStyle(el).outlineStyle,width:parseFloat(getComputedStyle(el).outlineWidth)})")
+        require(focus["active"] and focus["style"]!="none" and focus["width"]>=2,
+                f"Enlarged-text export disclosure has no visible keyboard focus: {focus}")
+        was_open=summary.evaluate("(el) => el.parentElement.open")
+        page.keyboard.press("Enter")
+        require(summary.evaluate("(el) => el.parentElement.open")!=was_open,
+                "Enlarged-text disclosure could not be toggled by keyboard")
+        page.keyboard.press("Enter")
+        require(summary.evaluate("(el) => el.parentElement.open")==was_open,
+                "Enlarged-text disclosure could not restore its expanded state")
         enlarged=page.evaluate("""() => {
             const atlas=document.querySelector('.discovery-atlas');
             const bounds=atlas.getBoundingClientRect();
