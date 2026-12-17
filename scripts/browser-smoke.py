@@ -1777,9 +1777,23 @@ def check_discovery_atlas(browser, base):
         require(not summary.evaluate("(el) => document.activeElement===el"),
                 "Enlarged-text export disclosure trapped keyboard focus")
         page.keyboard.press("Tab")
-        focus=summary.evaluate("(el) => ({active:document.activeElement===el,style:getComputedStyle(el).outlineStyle,width:parseFloat(getComputedStyle(el).outlineWidth)})")
-        require(focus["active"] and focus["style"]!="none" and focus["width"]>=2,
-                f"Enlarged-text export disclosure has no visible keyboard focus: {focus}")
+        focus=summary.evaluate("""(el) => {
+            const style=getComputedStyle(el);
+            const selected=getComputedStyle(document.querySelector('.discovery-atlas [data-action="atlas-period"][aria-pressed="true"]'));
+            return {active:document.activeElement===el,style:style.outlineStyle,
+                width:parseFloat(style.outlineWidth),color:style.outlineColor,
+                expected:selected.backgroundColor,transition:style.transitionProperty};
+        }""")
+        require(focus["active"] and focus["style"]=="solid" and focus["width"]>=2 and
+                focus["color"]==focus["expected"] and focus["transition"]=="none",
+                f"Enlarged-text export disclosure has no immediate visible keyboard focus: {focus}")
+        page.keyboard.press("Shift+Tab")
+        unfocused=summary.evaluate("(el) => ({active:document.activeElement===el,color:getComputedStyle(el).outlineColor})")
+        require(not unfocused["active"] and unfocused["color"] in ("transparent","rgba(0, 0, 0, 0)"),
+                f"Unfocused disclosure retained its focus indicator: {unfocused}")
+        page.keyboard.press("Tab")
+        require(summary.evaluate("(el) => document.activeElement===el"),
+                "Keyboard could not return to the disclosure after focus-ring check")
         was_open=summary.evaluate("(el) => el.parentElement.open")
         page.keyboard.press("Enter")
         require(summary.evaluate("(el) => el.parentElement.open")!=was_open,
