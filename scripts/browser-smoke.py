@@ -1329,6 +1329,508 @@ def check_preview_recovery_keyboard(browser, base):
 
 
 
+def check_discovery_atlas(browser, base):
+    """Observed artist/genre evidence is readable, bounded and non-mutating."""
+    context=browser.new_context(viewport={"width":320,"height":740},
+                                accept_downloads=True,service_workers="block")
+    origin=urlsplit(base).netloc
+    context.route("**/*",lambda route:route.continue_()
+                  if urlsplit(route.request.url).netloc==origin else route.abort())
+    context.route("https://api.deezer.com/**",mock_deezer)
+    page=context.new_page()
+    try:
+        page.goto(base+"/demo/",wait_until="load",timeout=TIMEOUT)
+        page.locator("#listening-card").wait_for(state="visible",timeout=TIMEOUT)
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():
+            close.first.click(timeout=TIMEOUT)
+        page.evaluate("""() => {
+            const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+            s.history=[
+                {id:'deezer:991',action:'like',artist:'Atlas Artist',genre:'Rock',title:'Atlas Song A',context:'discovery',at:Date.now()},
+                {id:'deezer:992',action:'pass',artist:'Atlas Artist',genre:'Rock',title:'Atlas Song B',context:'discovery',at:Date.now()-10*86400000},
+                {id:'deezer:993',action:'pass',artist:'Unknown artist',genre:'unknown',context:'discovery',at:Date.now()}
+            ];
+            s.favorites=[];s.savedTracks=[];
+            localStorage.setItem(key,JSON.stringify(s));
+        }""")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():
+            close.first.click(timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        page.locator('#discovery-atlas-heading').wait_for(state="visible",timeout=TIMEOUT)
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
+                "Atlas invented missing evidence or lost known metadata")
+        retrospective=page.locator('.atlas-retrospective')
+        retrospective.locator('.atlas-retrospective-export summary').click()
+        retro_preview=retrospective.locator('.atlas-journey-export-preview')
+        default_report=json.loads(retro_preview.inner_text())
+        require(default_report["choices"]["total"]==3 and default_report["choices"]["keeps"]==1 and
+                default_report["choices"]["passes"]==2 and default_report["coverage"]["withBoth"]==2 and
+                "highlights" not in default_report and "lifetimeMilestones" not in default_report and
+                "Atlas Artist" not in retro_preview.inner_text() and "deezer:991" not in retro_preview.inner_text(),
+                "Default retrospective disclosed labels or miscounted evidence")
+        retro_week=retrospective.locator('[data-action="atlas-retrospective-period"][data-value="7"]')
+        retro_week.focus()
+        page.keyboard.press("Enter")
+        week_report=json.loads(retro_preview.inner_text())
+        require(week_report["choices"]["total"]==2 and week_report["scope"]["excludedChoices"]==1 and
+                retro_week.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-retrospective-period'") and
+                retrospective.locator('.atlas-retrospective-export').evaluate("(el) => el.open"),
+                "Retrospective date selection lost focus, preview, or scope")
+        labels=retrospective.locator('[data-action="atlas-retrospective-labels"]')
+        labels.click()
+        milestones=retrospective.locator('[data-action="atlas-retrospective-milestones"]')
+        milestones.click()
+        optional=json.loads(retro_preview.inner_text())
+        require(optional["highlights"]["artists"][0]["label"]=="Atlas Artist" and
+                optional["highlights"]["artists"][0]["keeps"]==1 and
+                "lifetimeMilestones" in optional and
+                "Atlas Song A" not in retro_preview.inner_text(),
+                "Optional retrospective content is incorrect or exposed track titles")
+        with page.expect_download(timeout=TIMEOUT) as download_info:
+            retrospective.locator('[data-action="atlas-retrospective-export"]').click()
+        require(json.loads(Path(download_info.value.path()).read_text(encoding="utf-8"))==optional,
+                "Downloaded retrospective diverged from reviewed snapshot")
+        labels.click()
+        milestones.click()
+        require("highlights" not in json.loads(retro_preview.inner_text()) and
+                "lifetimeMilestones" not in json.loads(retro_preview.inner_text()),
+                "Opting out did not remove optional export content")
+        require(page.locator('[data-action="atlas-period"][data-value="all"]').get_attribute("aria-pressed")=="true" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Retrospective controls changed Atlas filters or saved progress")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Retrospective introduced mobile overflow")
+        retrospective.locator('.atlas-retrospective-export summary').click()
+        card=page.locator('.atlas-connection')
+        require(card.count()==1 and '1 Keep · 1 Pass' in card.inner_text(),
+                "Atlas did not group the actual artist–genre connection")
+        card.locator('summary').focus()
+        page.keyboard.press("Enter")
+        require(card.evaluate("(el) => el.open") and
+                card.locator('.atlas-samples li').count()==2,
+                "Atlas disclosure is not keyboard operable")
+        # Trigger an unrelated same-view render without taking focus from
+        # the native Atlas disclosure (as a catalog refresh would behave).
+        page.evaluate("""() => document.querySelector('[data-action="recap-period"][data-period="all"]').click()""")
+        require(card.evaluate("(el) => el.open") and
+                page.evaluate("document.activeElement?.matches('.atlas-connection summary')"),
+                "Atlas redraw closed evidence or lost focused summary")
+        network=page.locator('.atlas-network')
+        edge=page.locator('[data-action="atlas-edge"]')
+        require(network.count()==1 and network.locator('.atlas-edge').count()==1 and edge.count()==1,
+                "Atlas graph did not match observed artist–genre evidence")
+        require(network.get_attribute("aria-hidden")=="true" and edge.get_attribute("aria-pressed")=="false",
+                "Graph lacks native equivalent interaction")
+        edge.focus()
+        page.keyboard.press("Enter")
+        require(edge.get_attribute("aria-pressed")=="true" and
+                network.locator('.atlas-edge.is-selected').count()==1 and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-edge'"),
+                "Keyboard graph selection failed to highlight or preserve focus")
+        evidence=page.locator('#atlas-edge-evidence')
+        require('1 Keep · 1 Pass' in evidence.inner_text() and
+                'Both labels retained in history: 2' in evidence.inner_text() and
+                'Atlas Song B' in evidence.inner_text(),
+                "Selected graph evidence did not match recorded choices")
+        history=page.locator('.atlas-history')
+        windows=history.locator('.atlas-history-window')
+        require(windows.count()==2 and
+                '0 Keep · 1 Pass · 0% Keep' in windows.first.inner_text() and
+                '1 Keep · 0 Pass · 100% Keep' in windows.last.inner_text(),
+                "Seven-day connection comparison overlapped or omitted recorded choices")
+        require('0 total · +1 Keep · -1 Pass' in page.locator('#atlas-history-change').inner_text(),
+                "Connection comparison delta did not match underlying votes")
+        thirty=page.locator('[data-action="atlas-history-period"][data-value="30"]')
+        thirty.focus()
+        page.keyboard.press("Enter")
+        require(thirty.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-history-period'") and
+                'No recorded choices' in windows.first.inner_text() and
+                '1 Keep · 1 Pass · 50% Keep' in windows.last.inner_text(),
+                "Thirty-day comparison did not preserve focus or show honest empty-window data")
+        require(page.locator('[data-action="atlas-period"][data-value="all"]').get_attribute("aria-pressed")=="true" and
+                page.locator('[data-action="atlas-direction"][data-value="all"]').get_attribute("aria-pressed")=="true",
+                "Connection history changed independent Atlas lenses")
+        page.locator('[data-action="atlas-history-period"][data-value="7"]').click()
+        edge.focus()
+        page.keyboard.press("Enter")
+        require(edge.get_attribute("aria-pressed")=="false" and
+                network.locator('.atlas-edge.is-selected').count()==0,
+                "Graph selection could not be cleared by keyboard")
+        require(history.count()==0,"Deselected connection retained stale comparison")
+        require(card.evaluate("(el) => el.open"),
+                "Graph selection destroyed an independently open disclosure")
+        edge.click()
+        require(edge.get_attribute("aria-pressed")=="true",
+                "Graph connection could not be selected by pointer")
+        period=page.locator('[data-action="atlas-period"][data-value="7"]')
+        period.focus()
+        page.keyboard.press("Enter")
+        require(period.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value==='7'"),
+                "Atlas date filter lost selection or keyboard focus")
+        require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                '1 Keep · 0 Pass' in card.inner_text(),
+                "Atlas week included the ten-day-old decision")
+        require(edge.get_attribute("aria-pressed")=="false" and
+                network.locator('.atlas-edge.is-selected').count()==0,
+                "Graph selection leaked into a changed date window")
+        require(history.count()==0,"Atlas lens change retained a hidden comparison")
+        edge.click()
+        require('0 Keep · 1 Pass · 0% Keep' in windows.first.inner_text(),
+                "Comparison incorrectly inherited the seven-day browsing lens")
+        edge.click()
+        direction=page.locator('[data-action="atlas-direction"][data-value="pass"]')
+        direction.focus()
+        page.keyboard.press("Enter")
+        require('0 of 1 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                card.count()==0 and direction.get_attribute("aria-pressed")=="true",
+                "Atlas Pass filter invented a connection from unknown metadata")
+        require(network.count()==0 and edge.count()==0,
+                "Graph invented an edge for an empty selection")
+        page.locator('[data-action="atlas-period"][data-value="30"]').click()
+        require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                '0 Keep · 1 Pass' in card.inner_text(),
+                "Atlas month did not recover the actual older Pass")
+        require(page.locator('[data-action="recap-period"][data-period="all"]').get_attribute("aria-pressed")=="true" and
+                page.locator('[data-action="journal-filter"][data-filter="all"]').get_attribute("aria-pressed")=="true",
+                "Atlas filters leaked into other Taste Map views")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        page.locator('[data-action="atlas-period"][data-value="all"]').click()
+        require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
+                "Clearing Atlas filters lost evidence")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Atlas introduced narrow-screen overflow")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Atlas browsing changed retained choices")
+        require(page.locator('[data-action="atlas-bridge"]').count()==0,
+                "Single-artist genre incorrectly offered a bridge")
+        # Add a second observed artist, then test the real bridge-to-search
+        # workflow without disturbing the graph regression fixture above.
+        page.evaluate("""() => {
+            const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+            s.history.push({id:'deezer:994',action:'pass',artist:'Atlas Bridge Artist',
+                genre:'Rock',title:'Bridge Evidence',context:'discovery',at:Date.now()});
+            localStorage.setItem(key,JSON.stringify(s));
+        }""")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        page.locator("#listening-card").wait_for(state="visible",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        bridge=page.locator('[data-action="atlas-bridge"]')
+        require(bridge.count()==1 and '2 artists · 3 choices' in bridge.inner_text(),
+                "Bridge totals did not reflect the two observed artists")
+        bridge.focus()
+        page.keyboard.press("Enter")
+        evidence=page.locator('#atlas-bridge-evidence')
+        require(bridge.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-bridge'") and
+                'Bridge Evidence' in evidence.inner_text(),
+                "Bridge selection lost evidence or keyboard focus")
+        page.locator('[data-action="atlas-direction"][data-value="like"]').click()
+        require(bridge.count()==0 and page.locator('[data-action="atlas-bridge-search"]').count()==0,
+                "Bridge kept a stale artist after filtering")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        require(bridge.get_attribute("aria-pressed")=="false",
+                "Clearing filters unexpectedly restored a hidden bridge selection")
+        bridge.click()
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Bridge controls overflowed on a narrow screen")
+        # Build an explicitly ordered route using real bridge controls.
+        add_first=page.get_by_role("button",name="Add Atlas Artist to journey",exact=True)
+        add_second=page.get_by_role("button",name="Add Atlas Bridge Artist to journey",exact=True)
+        add_first.focus()
+        page.keyboard.press("Enter")
+        require(add_first.get_attribute("aria-disabled")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-add'") and
+                '1 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
+                "Journey addition failed to preserve focus or mark the existing stop")
+        page.keyboard.press("Enter")
+        require(page.locator('.atlas-journey-stops li').count()==1,
+                "Repeated activation added a duplicate journey stop")
+        add_second.click()
+        stops=page.locator('.atlas-journey-stops li')
+        require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Artist",
+                "Journey did not preserve insertion order")
+        completion=page.get_by_role("button",name="Completion for Atlas Bridge Artist",exact=True)
+        completion.focus()
+        page.keyboard.press("Enter")
+        require(completion.get_attribute("aria-pressed")=="true" and
+                '1 completed' in page.locator('#atlas-journey-status').inner_text() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-toggle-completed'"),
+                "Explicit completion did not update progress or retain focus")
+        earlier=page.get_by_role("button",name="Move Atlas Bridge Artist earlier",exact=True)
+        earlier.focus()
+        page.keyboard.press("Enter")
+        require(stops.first.locator('strong').inner_text()=="Atlas Bridge Artist" and
+                earlier.is_disabled() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-search'"),
+                "Reordering a stop lost its order or keyboard fallback")
+        require(stops.first.locator('[data-action="atlas-journey-toggle-completed"]').get_attribute("aria-pressed")=="true",
+                "Reordering lost the completed artist identity")
+        page.locator('.atlas-journey-export summary').click()
+        # Both exports deliberately share styling; scope by semantic panel.
+        preview=page.locator('.atlas-journey-export .atlas-journey-export-preview')
+        require(preview.count()==1 and retro_preview.count()==1,
+                "Journey and retrospective must each expose exactly one export preview")
+        expected={"format":"aftertone-journey","version":1,"stops":[
+            {"artist":"Atlas Bridge Artist","genre":"Rock","completed":True},
+            {"artist":"Atlas Artist","genre":"Rock","completed":False}]}
+        require(json.loads(preview.inner_text())==expected,
+                "Portable preview contains incorrect order or private fields")
+        with page.expect_download(timeout=TIMEOUT) as download_info:
+            page.locator('[data-action="atlas-journey-export"]').click()
+        require(json.loads(Path(download_info.value.path()).read_text(encoding="utf-8"))==expected,
+                "Downloaded journey diverged from preview")
+        completion.click()
+        require(completion.get_attribute("aria-pressed")=="false" and
+                '0 completed' in page.locator('#atlas-journey-status').inner_text() and
+                page.locator('.atlas-journey-export').evaluate("(el) => el.open") and
+                not json.loads(preview.inner_text())["stops"][0]["completed"],
+                "Completion undo failed or left a stale export preview")
+        page.locator('[data-action="atlas-direction"][data-value="like"]').click()
+        require(stops.count()==2 and page.locator('[data-action="atlas-journey-add"]').count()==0,
+                "Changing Atlas lenses deleted chosen journey stops")
+        # Clear is explicit, and Undo must preserve the exact selected order.
+        completion.click()
+        clear=page.locator('[data-action="atlas-journey-reset"]')
+        clear.focus()
+        page.keyboard.press("Enter")
+        undo=page.locator('[data-action="atlas-journey-undo-reset"]')
+        require(stops.count()==0 and undo.is_visible() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-undo-reset'"),
+                "Clear journey lost its undo or keyboard focus")
+        page.keyboard.press("Enter")
+        require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist" and
+                completion.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-reset'"),
+                "Undo clear did not restore ordered route and completion")
+        completion.click()
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        bridge.click()
+        page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Journey removal changed the wrong stop")
+        require(add_first.get_attribute("aria-disabled")=="false",
+                "Removed artist could not be added again")
+        # A replacement journey must invalidate the old clear snapshot.
+        page.locator('[data-action="atlas-journey-reset"]').click()
+        add_first.click()
+        require(page.locator('[data-action="atlas-journey-undo-reset"]').count()==0 and
+                stops.first.locator('strong').inner_text()=="Atlas Artist",
+                "New route retained a stale clear undo")
+        page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
+        add_second.click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Replacement route did not rebuild from explicit choices")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Journey introduced narrow-screen overflow")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Journey editing changed saved progress")
+        # Desktop viewport for the explicit search handoff; mobile fit was
+        # tested above. Observe requests containing this unique draft.
+        page.set_viewport_size({"width":1024,"height":800})
+        queries=[]
+        def capture_bridge_request(request):
+            url=request.url.lower()
+            if 'atlas%20bridge%20artist' in url or 'atlas+bridge+artist' in url:
+                queries.append(request.url)
+        page.on("request",capture_bridge_request)
+        journey_shortcut=page.get_by_role("button",name="Prepare journey search for Atlas Bridge Artist",exact=True)
+        journey_shortcut.focus()
+        page.keyboard.press("Enter")
+        field=page.locator('#music-search')
+        require(field.input_value()=="Atlas Bridge Artist" and
+                page.evaluate("document.activeElement?.id==='music-search'") and
+                "You are searching manually" not in page.locator('.path-explainer').inner_text() and
+                page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                not queries,
+                "Journey opened a search or started audio without explicit submission")
+        page.locator('#main-nav [data-view="taste"]').click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Journey was lost when returning from Discover")
+        require(completion.get_attribute("aria-pressed")=="false",
+                "Preparing a journey search automatically completed the stop")
+        shortcut=page.get_by_role("button",name="Prepare search for Atlas Bridge Artist",exact=True)
+        shortcut.focus()
+        page.keyboard.press("Enter")
+        field=page.locator('#music-search')
+        require(field.input_value()=="Atlas Bridge Artist" and
+                page.evaluate("document.activeElement?.id==='music-search'"),
+                "Bridge did not prepare a focused editable artist search")
+        require("You are searching manually" not in page.locator('.path-explainer').inner_text() and
+                page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                not queries,
+                "Preparing a bridge search submitted a query or started audio")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Bridge navigation changed saved choices")
+        field.press("Enter")
+        page.wait_for_function("""() => document.querySelector('.path-explainer')?.textContent
+            .includes('You are searching manually')""",timeout=TIMEOUT)
+        require(field.input_value()=="Atlas Bridge Artist",
+                "Explicit submission discarded the bridge draft")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Submitting a bridge search created an unsolicited decision")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        page.locator('#listening-card').wait_for(state="visible",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        require('0 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
+                "Tab-only journey unexpectedly persisted across reload")
+        # Measure synchronous navigation/render + forced layout on the real
+        # built page, not network loading or paint. These are synthetic local
+        # fixtures at 1k and the app's supported 5k retained-history limit.
+        page.set_viewport_size({"width":320,"height":740})
+        for size in (1000,5000):
+            page.evaluate("""size => {
+                const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+                const now=Date.now();
+                s.history=Array.from({length:size},(_,i)=>({
+                    id:'deezer:'+(8700000+i),action:i%4===0?'pass':'like',
+                    artist:'Scale Artist '+(i%100),genre:'Genre '+Math.floor(i/100),
+                    title:'Scale Song '+i,context:'discovery',at:now-(i%60)*86400000
+                }));
+                s.favorites=[];s.savedTracks=[];
+                localStorage.setItem(key,JSON.stringify(s));
+            }""",size)
+            page.reload(wait_until="load",timeout=TIMEOUT)
+            page.locator('#listening-card').wait_for(state="visible",timeout=TIMEOUT)
+            close=page.locator('#modal-root button[data-modal="close"]')
+            if close.count():close.first.click(timeout=TIMEOUT)
+            before_scale=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+            measured=page.evaluate("""() => {
+                const start=performance.now();
+                document.querySelector('#main-nav [data-view="taste"]').click();
+                const atlas=document.querySelector('.discovery-atlas');
+                const height=atlas.getBoundingClientRect().height;
+                return {ms:performance.now()-start,height,
+                    pairs:atlas.querySelectorAll('.atlas-connection').length,
+                    edges:atlas.querySelectorAll('.atlas-edge-choice').length,
+                    bridges:atlas.querySelectorAll('.atlas-bridge-choice').length,
+                    nodes:atlas.querySelectorAll('*').length};
+            }""")
+            require(measured["pairs"]==16 and measured["edges"]==8 and measured["bridges"]==6 and
+                    measured["nodes"]<500 and measured["height"]>0,
+                    f"Large history produced unbounded Atlas DOM: {measured}")
+            require(f'{size} of {size} retained choices' in page.locator('#atlas-coverage').inner_text(),
+                    f"Large history lost retained choices: {size}")
+            require(measured["ms"]<10000,
+                    f"Large-history navigation exceeded generous 10s CI guard: {measured}")
+            require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                    "Large history caused mobile overflow")
+            require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before_scale,
+                    "Large-history browsing changed saved state")
+            print(f"ATLAS PERF {browser.browser_type.name} history={size}: navigation+layout={measured['ms']:.1f}ms nodes={measured['nodes']}")
+        # Real theme controls apply the generated site palettes. Sample
+        # rendered text, selected controls, graph labels and focus rings.
+        page.emulate_media(reduced_motion="reduce")
+        theme_result=page.evaluate("""() => {
+            const ids=[...document.querySelectorAll('#theme-menu [data-set-theme]')].map(b=>b.dataset.setTheme);
+            const original=document.body.dataset.theme,results=[];
+            const rgb=s=>s.match(/[0-9.]+/g)?.slice(0,3).map(Number);
+            const lum=s=>rgb(s).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
+                .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+            const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+            const select=id=>{
+                document.querySelector('#theme-menu-toggle').click();
+                [...document.querySelectorAll('#theme-menu [data-set-theme]')].find(b=>b.dataset.setTheme===id).click();
+            };
+            try{
+                for(const id of ids){
+                    select(id);
+                    const atlas=document.querySelector('.discovery-atlas'),panel=getComputedStyle(atlas).backgroundColor;
+                    const selected=atlas.querySelector('[data-action="atlas-period"][aria-pressed="true"]');
+                    const button=getComputedStyle(selected);
+                    const copy=getComputedStyle(atlas.querySelector('.journal-copy'));
+                    const metric=getComputedStyle(atlas.querySelector('.atlas-retrospective-metrics span'));
+                    const svg=getComputedStyle(atlas.querySelector('.atlas-network text'));
+                    results.push({id,applied:document.body.dataset.theme===id,
+                        copy:ratio(copy.color,panel),metric:ratio(metric.color,panel),
+                        selected:ratio(button.color,button.backgroundColor),
+                        graph:ratio(svg.fill,panel)});
+                }
+            }finally{select(original);}
+            return results;
+        }""")
+        require(len(theme_result)==20 and all(t["applied"] and
+                min(t["copy"],t["metric"],t["selected"],t["graph"])>=4.5 for t in theme_result),
+                f"Atlas palette contrast failed: {theme_result}")
+        print(f"ATLAS CONTRAST {browser.browser_type.name}: 20 themes, minimum sampled text ratio={min(min(t['copy'],t['metric'],t['selected'],t['graph']) for t in theme_result):.2f}:1")
+        # Root text enlargement is not browser zoom; test text reflow
+        # separately, with all major Atlas subpanels expanded.
+        page.set_viewport_size({"width":640,"height":900})
+        page.locator('[data-action="atlas-edge"]').first.click()
+        page.locator('[data-action="atlas-bridge"]').first.click()
+        page.locator('[data-action="atlas-journey-add"]').first.click()
+        page.locator('.atlas-journey-export summary').click()
+        page.locator('.atlas-retrospective-export summary').click()
+        page.evaluate("document.documentElement.style.fontSize='200%'")
+        summary=page.locator('.atlas-retrospective-export summary')
+        # Move away and back with the keyboard, rather than relying on a
+        # scripted focus call to establish the browser's keyboard modality.
+        summary.focus()
+        page.keyboard.press("Shift+Tab")
+        require(not summary.evaluate("(el) => document.activeElement===el"),
+                "Enlarged-text export disclosure trapped keyboard focus")
+        page.keyboard.press("Tab")
+        focus=summary.evaluate("""(el) => {
+            const style=getComputedStyle(el);
+            const selected=getComputedStyle(document.querySelector('.discovery-atlas [data-action="atlas-period"][aria-pressed="true"]'));
+            return {active:document.activeElement===el,style:style.outlineStyle,
+                width:parseFloat(style.outlineWidth),color:style.outlineColor,
+                expected:selected.backgroundColor,transition:style.transitionProperty};
+        }""")
+        require(focus["active"] and focus["style"]=="solid" and focus["width"]>=2 and
+                focus["color"]==focus["expected"] and focus["transition"]=="none",
+                f"Enlarged-text export disclosure has no immediate visible keyboard focus: {focus}")
+        page.keyboard.press("Shift+Tab")
+        unfocused=summary.evaluate("(el) => ({active:document.activeElement===el,color:getComputedStyle(el).outlineColor})")
+        require(not unfocused["active"] and unfocused["color"] in ("transparent","rgba(0, 0, 0, 0)"),
+                f"Unfocused disclosure retained its focus indicator: {unfocused}")
+        page.keyboard.press("Tab")
+        require(summary.evaluate("(el) => document.activeElement===el"),
+                "Keyboard could not return to the disclosure after focus-ring check")
+        was_open=summary.evaluate("(el) => el.parentElement.open")
+        page.keyboard.press("Enter")
+        require(summary.evaluate("(el) => el.parentElement.open")!=was_open,
+                "Enlarged-text disclosure could not be toggled by keyboard")
+        page.keyboard.press("Enter")
+        require(summary.evaluate("(el) => el.parentElement.open")==was_open,
+                "Enlarged-text disclosure could not restore its expanded state")
+        enlarged=page.evaluate("""() => {
+            const atlas=document.querySelector('.discovery-atlas');
+            const bounds=atlas.getBoundingClientRect();
+            const controls=[...atlas.querySelectorAll('button,summary')].filter(e=>e.getClientRects().length);
+            return {font:parseFloat(getComputedStyle(atlas.querySelector('.journal-copy')).fontSize),
+                overflow:atlas.scrollWidth>atlas.clientWidth+2,
+                outside:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<bounds.left-2||b.right>bounds.right+2}).length};
+        }""")
+        require(enlarged["font"]>=26 and not enlarged["overflow"] and enlarged["outside"]==0,
+                f"Atlas text enlargement did not reflow: {enlarged}")
+        page.evaluate("document.documentElement.style.fontSize=''")
+        if os.environ.get("AFTERTONE_VISUAL_REVIEW")=="1" and browser.browser_type.name=="chromium":
+            ARTIFACTS.mkdir(parents=True,exist_ok=True)
+            # Capture only synthetic-data feature panels rather than an
+            # enormous full-page image of the maximum-history Taste view.
+            for width,height,suffix in [(390,844,"mobile"),(1440,900,"desktop")]:
+                page.set_viewport_size({"width":width,"height":height})
+                for selector,name in [(".atlas-graph","network"),(".atlas-journey","journey"),
+                                      (".atlas-retrospective","retrospective")]:
+                    target=page.locator(selector)
+                    require(target.is_visible(),f"Missing Atlas review panel {name}")
+                    target.screenshot(path=str(ARTIFACTS/f"atlas-{name}-{suffix}.png"),timeout=TIMEOUT)
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey, retrospective, scale, themes and text enlargement")
+    except Exception:
+        screenshot(page,f"FAILED-discovery-atlas-{browser.browser_type.name}")
+        raise
+    finally:
+        context.close()
+
+
 def check_choice_keyboard_focus(browser, base):
     """Keep/Pass/Undo must not strand focus on a replaced listening card."""
     context=browser.new_context(viewport={"width":1024,"height":800},
@@ -1441,7 +1943,7 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
-        for target in ["sound-dna-heading","discovery-profile-heading","achievement-heading","missions-heading","recap-heading",
+        for target in ["sound-dna-heading","discovery-profile-heading","discovery-atlas-heading","achievement-heading","missions-heading","recap-heading",
                        "taste-evolution-heading","discovery-trails-heading","journal-heading"]:
             nav=page.locator(f'.taste-navigator [data-target="{target}"]')
             nav.focus()
@@ -2386,6 +2888,19 @@ def check_collection_genre_mood_filters(browser, base):
                 'Clicking the active quick shortcut did not clear its facet')
         require(page.evaluate("document.activeElement?.dataset?.filterValue==='rock'"),
                 'Keyboard focus was lost when unselecting the quick filter')
+        # Repeated real pointer toggles exercise the original regression.
+        for expected in ('rock','all','rock','all'):
+            quick.click()
+            require(page.locator('#collection-genre').input_value()==expected and
+                    quick.get_attribute('aria-pressed')==str(expected=='rock').lower(),
+                    'Repeated pointer shortcut activation did not toggle its facet')
+        quick.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#collection-genre').input_value()=='rock',
+                'Keyboard quick filter did not activate')
+        page.keyboard.press("Enter")
+        require(page.locator('#collection-genre').input_value()=='all',
+                'Keyboard quick filter did not clear')
         require(page.locator('.collection-grid .track-tile').count()==40,
                 'Quick filter reset did not return to full-library browsing')
         genre=page.locator('#collection-genre')
@@ -6688,6 +7203,7 @@ def firefox_main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
             check_duels_keyboard_continuity(browser, base)
@@ -6755,6 +7271,7 @@ def main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
             check_duels_keyboard_continuity(browser, base)

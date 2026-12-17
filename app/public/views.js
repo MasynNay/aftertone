@@ -9,6 +9,8 @@ import {collectionInsights} from '../src/collection-insights.mjs';
 import {listeningRecap,tasteEvolution} from '../src/listening-recap.mjs';
 import {listeningJournal} from '../src/listening-journal.mjs';
 import {discoveryTrails} from '../src/discovery-trails.mjs';
+import {discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft,atlasConnectionHistory,atlasRetrospective} from '../src/discovery-atlas.mjs';
+import {ATLAS_JOURNEY_LIMIT,atlasJourneyDraft,atlasJourneyExport} from '../src/atlas-journey.mjs';
 import {eligibleChallengeTracks,challengeLibraryPage,defaultChallengeDraft,reconcileChallengeDraft,MAX_CHALLENGE_TRACKS} from '../src/challenge-draft.mjs';
 import {PREVIEW_LIMITS,budgetLabel,previewBudget} from '../src/discovery/preview-budget.mjs';
 import {sessionRecapCounts} from '../src/discovery/session-recap.mjs';
@@ -28,12 +30,12 @@ import { html, plural, clamp, urlSafe, h32, shade, tag } from './view-utils.js';
  */
 export const TASTE_SECTIONS=Object.freeze([
   ['sound-dna-heading','Sound DNA'],['discovery-profile-heading','Recommendations'],
-  ['achievement-heading','Achievements'],['missions-heading','Discovery Missions'],['recap-heading','Listening Recap'],
+  ['discovery-atlas-heading','Discovery Atlas'],['achievement-heading','Achievements'],['missions-heading','Discovery Missions'],['recap-heading','Listening Recap'],
   ['taste-evolution-heading','Taste Evolution'],['discovery-trails-heading','Discovery Trails'],
   ['journal-heading','Listening Journal']
 ].map(row=>Object.freeze(row)));
 
-export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds=[], challengeResponses=[], challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='',sessionRecap=null }) {
+export function createViews({ state, catalog, catalogLookup=null, current, allGenres, challengeIds=[], challengeResponses=[], challengeSkippedIds=new Set(), challengeRecovery=null, challengeDraft=null, challengeFilterQuery='', challengePage=1, challengeDraftSaved=false, challengeDraftCustomized=false, catalogWarning, catalogLive, collectionQuery='', collectionSort='recent', collectionPage=1, collectionGenre='all', collectionMood='all', personalPlaylistId='',personalPlaylistPage=1,smartPlaylistId='recent', journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all',recapPeriod='all',removedFavorite = null,collectionRecovery=null, feed = {}, availableSources = ['mix', 'audius', 'commons'], searchQuery = '', searchDraft = searchQuery, sourceLabel = 'All sources', seedInfo = { active:false, kind:'playlist', ready:false, count:0, artists:0, related:0, hasArtists:false }, quizSession=null, quizStats={answered:0,correct:0}, tournaments=[], achievementFilter='all', profileDimension='artists',profileDirection='all',missionPeriod='7',activeMission='',sessionRecap=null,atlasPeriod='all',atlasDirection='all',atlasSelectedKey='',atlasBridgeKey='',atlasJourney=[],atlasJourneyUndo=null,atlasHistoryPeriod='7',retrospectiveReport=null }) {
   // One index per render avoids searching the full catalog for every saved
   // song. Keep the FIRST matching entry, matching the previous .find behavior.
   let byId=null;
@@ -555,6 +557,94 @@ function renderAchievements(){
 function tasteReturn(){
   return '<div class="taste-section-return"><button type="button" class="secondary-button" data-action="taste-section" data-target="taste-nav-heading">↑ Back to Taste Map navigation</button></div>';
 }
+function renderAtlasConnectionHistory(row){
+  const comparison=atlasConnectionHistory(state.history,catalog,row.key,{period:atlasHistoryPeriod});
+  if(!comparison)return '';
+  const {current,previous,change}=comparison;
+  const signed=n=>n>0?`+${n}`:String(n);
+  const max=Math.max(1,current.total,previous.total);
+  const periodCard=(label,w)=>`<div class="atlas-history-window"><h5>${label}</h5><p class="journal-copy">${html(w.from)} – ${html(w.to)} UTC</p><strong>${w.total} ${w.total===1?'choice':'choices'}</strong><div class="atlas-history-bar" aria-hidden="true"><span class="atlas-history-keep" style="width:${100*w.keeps/max}%"></span><span class="atlas-history-pass" style="width:${100*w.passes/max}%"></span></div><p>${w.keeps} Keep · ${w.passes} Pass${w.keepRate===null?'':` · ${w.keepRate}% Keep`}</p><p class="journal-copy">${w.identifiedChoices} of ${w.allChoices} total choices in this window have both labels. This connection: ${w.historyLabels} retained label pairs · ${w.catalogLabels} with catalog fallback.</p>${w.total?'':'<p class="empty-micro">No recorded choices for this connection in this window.</p>'}</div>`;
+  return `<section class="atlas-history" aria-labelledby="atlas-history-heading"><h4 id="atlas-history-heading">Connection History</h4><p class="journal-copy">Compare the latest retained decision per song for ${html(row.artist)} ↔ ${html(row.genre)} across adjacent UTC calendar windows. Includes both Keep and Pass regardless of the Atlas browsing filters. Today is incomplete; zero recorded choices does not mean you did not listen.</p>
+    <div class="mission-controls" role="group" aria-label="Connection history comparison period">${[['7','7-day comparison'],['30','30-day comparison']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-history-period" data-value="${id}" aria-pressed="${comparison.days===Number(id)}">${label}</button>`).join('')}</div>
+    <div class="atlas-history-grid">${periodCard('Previous window',previous)}${periodCard('Current window',current)}</div>
+    <p id="atlas-history-change" role="status" aria-live="polite" aria-atomic="true">Change in recorded choices: ${signed(change.total)} total · ${signed(change.keeps)} Keep · ${signed(change.passes)} Pass.</p>
+    <p class="journal-copy">${comparison.pairUndated} choices for this connection have unknown/future dates; ${comparison.pairOutside} are older than both windows. ${comparison.undated} undated or future-dated choices across retained history are excluded from comparison. Counts describe available evidence, not changes in listening time or statistical confidence.</p>
+  </section>`;
+}
+function renderAtlasGraph(model){
+  const graph=atlasEvidenceGraph(model,atlasSelectedKey);
+  if(!graph.edges.length)return '';
+  const label=value=>{const chars=Array.from(value);return html(chars.length>20?chars.slice(0,19).join('')+'…':value);};
+  const edgePath=edge=>`M 160 ${edge.y1} C 250 ${edge.y1}, 310 ${edge.y2}, 400 ${edge.y2}`;
+  return `<section class="atlas-graph" aria-labelledby="atlas-graph-heading"><h3 id="atlas-graph-heading">Your musical network</h3>
+    <p class="journal-copy">Showing ${graph.edges.length} connections representing ${graph.represented} choices${graph.omitted?`; ${graph.omitted} additional connections not drawn`:''}. Line thickness represents choice count; position is not musical similarity. Select a connection below to highlight its line and inspect the evidence.</p>
+    <svg class="atlas-network" aria-hidden="true" focusable="false" viewBox="0 0 560 ${graph.height}" xmlns="http://www.w3.org/2000/svg">
+      <text class="atlas-network-heading" x="12" y="16">ARTISTS</text><text class="atlas-network-heading" x="548" y="16" text-anchor="end">GENRES</text>
+      ${graph.edges.filter(edge=>!edge.selected).map(edge=>`<path class="atlas-edge" d="${edgePath(edge)}" stroke-width="${edge.width}"/>`).join('')}
+      ${graph.edges.filter(edge=>edge.selected).map(edge=>`<path class="atlas-edge is-selected" d="${edgePath(edge)}" stroke-width="${edge.width+2}"/>`).join('')}
+      ${graph.left.map(node=>`<g><title>${html(node.label)}</title><circle cx="160" cy="${node.y}" r="5"/><text x="148" y="${node.y+4}" text-anchor="end">${label(node.label)}</text></g>`).join('')}
+      ${graph.right.map(node=>`<g><title>${html(node.label)}</title><circle cx="400" cy="${node.y}" r="5"/><text x="412" y="${node.y+4}">${label(node.label)}</text></g>`).join('')}
+    </svg>
+    <div class="atlas-edge-controls" role="group" aria-label="Select a network connection">${graph.edges.map(edge=>`<button type="button" class="secondary-button atlas-edge-choice" data-action="atlas-edge" data-key="${html(edge.key)}" aria-pressed="${edge.selected}" aria-controls="atlas-edge-evidence"><strong>${html(edge.artist)} ↔ ${html(edge.genre)}</strong><span>${edge.total} ${edge.total===1?'choice':'choices'}</span></button>`).join('')}</div>
+    <div id="atlas-edge-evidence" class="atlas-edge-evidence" role="region" aria-label="Selected connection evidence" tabindex="-1">${graph.selected?`<h4>${html(graph.selected.artist)} ↔ ${html(graph.selected.genre)}</h4><p>${graph.selected.keeps} Keep · ${graph.selected.passes} Pass. Both labels retained in history: ${graph.selected.historyLabels}; at least one label recovered from loaded catalog: ${graph.selected.catalogLabels}.</p><ul class="atlas-samples">${graph.selected.samples.map(item=>`<li><strong>${item.action==='like'?'Keep':'Pass'}</strong> <span>${html(item.title||'Song details unavailable')}</span></li>`).join('')}</ul>`:'<p class="journal-copy">Select a connection to view its actual listening evidence.</p>'}</div>
+    ${graph.selected?renderAtlasConnectionHistory(graph.selected):''}
+  </section>`;
+}
+function renderAtlasBridges(model){
+  const {groups,totalGenres}=model.bridges;
+  const selected=groups.find(group=>group.key===atlasBridgeKey);
+  return `<section class="atlas-bridges" aria-labelledby="atlas-bridges-heading"><h3 id="atlas-bridges-heading">Genre Bridge Explorer</h3>
+    <p class="journal-copy">Find artists you have already encountered through a shared observed genre. This is a starting point for further discovery, not a claim that the artists sound alike. Bridges use all matching choices, including connections outside the graph.</p>
+    ${groups.length?`<p class="journal-copy">Showing ${groups.length} of ${totalGenres} genres with at least two identified artists, ranked by distinct artist count.</p><div class="atlas-edge-controls" role="group" aria-label="Choose a shared genre">${groups.map(group=>`<button type="button" class="secondary-button atlas-bridge-choice" data-action="atlas-bridge" data-key="${html(group.key)}" aria-pressed="${group===selected}" aria-controls="atlas-bridge-evidence"><strong>${html(group.genre)}</strong><span>${group.artistCount} artists · ${group.total} choices</span></button>`).join('')}</div>
+    <div id="atlas-bridge-evidence" class="atlas-edge-evidence" role="region" aria-label="Selected genre bridge" tabindex="-1">${selected?`<h4>${html(selected.genre)} · ${selected.artistCount} artists</h4><p>${selected.keeps} Keep · ${selected.passes} Pass. Showing ${selected.artists.length} of ${selected.artistCount} artists in this genre.</p><ul class="atlas-bridge-artists">${selected.artists.map(row=>{const draft=atlasBridgeSearchDraft(model,selected.key,row.artistKey);return `<li><div><strong>${html(row.artist)}</strong><p>${row.keeps} Keep · ${row.passes} Pass · ${row.historyLabels} choices with both labels retained in history · ${row.catalogLabels} with catalog fallback</p><p class="journal-copy">Recent evidence: ${row.samples.map(item=>html(item.title||'Song details unavailable')).join(' · ')}</p></div>${draft&&!challengeIds.length?`<button type="button" class="secondary-button" data-action="atlas-bridge-search" data-genre="${html(selected.key)}" data-artist="${html(row.artistKey)}" aria-label="Prepare search for ${html(row.artist)}">Prepare search ↗</button><button type="button" class="secondary-button" data-action="atlas-journey-add" data-genre="${html(selected.key)}" data-artist="${html(row.artistKey)}" aria-label="Add ${html(row.artist)} to journey" aria-disabled="${atlasJourney.some(stop=>stop.key===row.artistKey)||atlasJourney.length>=ATLAS_JOURNEY_LIMIT}">${atlasJourney.some(stop=>stop.key===row.artistKey)?'In journey ✓':atlasJourney.length>=ATLAS_JOURNEY_LIMIT?'Journey full':'Add to journey +'}</button>`:''}</li>`;}).join('')}</ul><p class="journal-copy">${challengeIds.length?'Exit your shared challenge before exploring an artist.':'Prepare search opens an editable artist name in Discover. Nothing is searched or played until you submit or choose playback.'}</p>`:'<p class="journal-copy">Choose a genre to compare its observed artists and prepare a search.</p>'}</div>`:'<p class="empty-micro">No shared genres in this selection yet. Record choices involving at least two identified artists in the same genre, or change your filters.</p>'}
+  </section>`;
+}
+function renderAtlasJourney(){
+  const blocked=challengeIds.length>0;
+  const completed=atlasJourney.filter(stop=>stop.completed===true).length;
+  const portable=atlasJourneyExport(atlasJourney);
+  return `<section class="atlas-journey" aria-labelledby="atlas-journey-heading"><h3 id="atlas-journey-heading" tabindex="-1">Journey Builder</h3>
+    <p class="journal-copy">Build your own ordered route from Genre Bridge Explorer. Stops remember the artist and genre when you added them, even when Atlas filters change. This plan stays in this tab until reload; it is not a listening score or saved playlist.</p>
+    <p id="atlas-journey-status" role="status" aria-live="polite" aria-atomic="true">${atlasJourney.length} of ${ATLAS_JOURNEY_LIMIT} stops planned. ${completed} completed.${atlasJourney.length===ATLAS_JOURNEY_LIMIT?' Journey full; remove a stop to add another.':''}</p>
+    ${blocked?'<p class="journal-copy">Exit the shared challenge before changing or opening your journey.</p>':''}
+    ${atlasJourney.length?`<button type="button" class="secondary-button" data-action="atlas-journey-reset" ${blocked?'disabled':''}>Clear journey</button><p class="journal-copy">Clears only this route. Undo is available until you add a new stop or reload.</p>`:atlasJourneyUndo?.length?`<p class="journal-copy">Journey cleared. Restore your previous ${atlasJourneyUndo.length} stops and completion marks.</p><button type="button" class="secondary-button" data-action="atlas-journey-undo-reset" ${blocked?'disabled':''}>Undo clear journey</button>`:''}
+    ${atlasJourney.length?`<ol class="atlas-journey-stops">${atlasJourney.map((stop,i)=>`<li data-journey-key="${html(stop.key)}"><div><strong>${html(stop.artist)}</strong><p class="journal-copy">Added from ${html(stop.genre)} · ${stop.completed?'Completed by you':'Not completed'}</p></div><div class="atlas-journey-actions"><button type="button" class="secondary-button" data-action="atlas-journey-toggle-completed" data-key="${html(stop.key)}" aria-pressed="${stop.completed===true}" aria-label="Completion for ${html(stop.artist)}" ${blocked?'disabled':''}>${stop.completed?'✓ Completed · undo':'Mark completed'}</button><button type="button" class="secondary-button" data-action="atlas-journey-up" data-key="${html(stop.key)}" aria-label="Move ${html(stop.artist)} earlier" ${blocked||i===0?'disabled':''}>↑</button><button type="button" class="secondary-button" data-action="atlas-journey-down" data-key="${html(stop.key)}" aria-label="Move ${html(stop.artist)} later" ${blocked||i===atlasJourney.length-1?'disabled':''}>↓</button><button type="button" class="secondary-button" data-action="atlas-journey-remove" data-key="${html(stop.key)}" aria-label="Remove ${html(stop.artist)} from journey" ${blocked?'disabled':''}>Remove</button><button type="button" class="secondary-button" data-action="atlas-journey-search" data-key="${html(stop.key)}" aria-label="Prepare journey search for ${html(stop.artist)}" ${blocked||!atlasJourneyDraft(atlasJourney,stop.key)?'disabled':''}>Prepare search ↗</button></div></li>`).join('')}</ol><p class="journal-copy">Open any stop to edit its search in Discover. Each search and playback is a separate explicit choice. Mark a stop completed yourself; opening a search never completes it automatically.</p>${portable?`<details class="atlas-journey-export"><summary>Preview portable journey</summary><p class="journal-copy">This local JSON file contains only the ordered artist and genre labels and your completion marks. It is not an AFTERTONE progress backup. Import is not supported yet.</p><pre class="atlas-journey-export-preview">${html(JSON.stringify(portable,null,2))}</pre><button type="button" class="secondary-button" data-action="atlas-journey-export" ${blocked?'disabled':''}>Download journey JSON</button></details>`:'<p class="journal-copy">This journey contains a label that cannot be exported safely.</p>'}`:'<p class="empty-micro">No stops planned. Choose a shared genre and add artists to build your route.</p>'}
+  </section>`;
+}
+function renderAtlasRetrospective(){
+  const report=retrospectiveReport||atlasRetrospective({state,catalog,quizStats,tournaments});
+  const {scope,choices,coverage,discovery,highlights,lifetimeMilestones}=report;
+  const metrics=[['Recorded choices',choices.total],['Keep',choices.keeps],['Pass',choices.passes],['Keep rate',choices.keepRate===null?'—':`${choices.keepRate}%`],['UTC decision days',choices.datedDecisionDays],['Identified artists',discovery.artists],['Identified genres',discovery.genres],['Observed connections',discovery.connections]];
+  const rows=(label,items)=>`<div><h5>${label}</h5>${items.length?`<ul>${items.map(row=>`<li><strong>${html(row.label)}</strong> · ${row.keeps} Keep · ${row.passes} Pass</li>`).join('')}</ul>`:'<p class="empty-micro">No recorded Keeps with identified labels.</p>'}</div>`;
+  return `<section class="atlas-retrospective" aria-labelledby="atlas-retrospective-heading"><h3 id="atlas-retrospective-heading">Personal Music Retrospective</h3>
+    <p class="journal-copy">Your recorded choices, not total listening time. This independent report uses the latest retained Keep or Pass per song. Its default export contains only aggregates; names and lifetime milestones are optional. Nothing is uploaded.</p>
+    <div class="mission-controls" role="group" aria-label="Retrospective period">${[['all','All retained choices'],['7','Last 7 days (UTC)'],['30','Last 30 days (UTC)']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-retrospective-period" data-value="${id}" aria-pressed="${scope.period===id}">${label}</button>`).join('')}</div>
+    <p class="journal-copy">${scope.from?`${html(scope.from)} – ${html(scope.to)} UTC · Today is incomplete.`:'All retained dates, including unknown dates.'} ${scope.excludedChoices} excluded by period; ${scope.undatedOrFutureChoices} retained choices have unknown or future dates.</p>
+    <div class="atlas-retrospective-metrics">${metrics.map(([label,value])=>`<div><strong>${html(String(value))}</strong><span>${label}</span></div>`).join('')}</div>
+    <p id="atlas-retrospective-coverage" role="status" aria-live="polite">${coverage.withBoth} of ${choices.total} choices have both identified labels. ${coverage.withArtist} artist labels · ${coverage.withGenre} genre labels · ${coverage.historyLabels} retained label pairs · ${coverage.catalogLabels} pairs with catalog fallback. ${discovery.keptArtists} artists and ${discovery.keptGenres} genres with a recorded Keep.</p>
+    <div class="mission-controls" role="group" aria-label="Optional export content"><button type="button" class="secondary-button" data-action="atlas-retrospective-labels" aria-pressed="${Boolean(highlights)}">Include artist and genre names</button><button type="button" class="secondary-button" data-action="atlas-retrospective-milestones" aria-pressed="${Boolean(lifetimeMilestones)}">Include lifetime milestones</button></div>
+    ${highlights?`<div class="atlas-retrospective-highlights"><p class="journal-copy">Up to five identified artists and genres ranked by retained Keeps, not a prediction of taste.</p>${rows('Top artists',highlights.artists)}${rows('Top genres',highlights.genres)}</div>`:''}
+    ${lifetimeMilestones?`<div class="atlas-retrospective-highlights"><h4>Lifetime milestone snapshot</h4><p>${lifetimeMilestones.earned} of ${lifetimeMilestones.total} milestones reached. This is current lifetime progress, not limited to the selected dates.</p><ul>${lifetimeMilestones.groups.map(group=>`<li>${html(group.label)}: ${group.earned}/${group.total}</li>`).join('')}</ul></div>`:''}
+    ${choices.total===0?'<p class="empty-micro">No recorded choices for this period. Change the date range or make more discoveries.</p>':''}
+    <details class="atlas-retrospective-export"><summary>Preview retrospective JSON</summary><p class="journal-copy">Review exactly what will be downloaded. Optional names may reveal your music preferences. This file is not a backup and cannot restore progress.</p><pre class="atlas-journey-export-preview">${html(JSON.stringify(report,null,2))}</pre><button type="button" class="secondary-button" data-action="atlas-retrospective-export">Download retrospective JSON</button></details>
+  </section>`;
+}
+function renderDiscoveryAtlas(){
+  const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+  return `<section class="panel discovery-atlas" aria-labelledby="discovery-atlas-heading">
+    <div class="panel-heading"><div><span class="eyebrow">FOLLOW YOUR MUSICAL CONNECTIONS</span><h2 id="discovery-atlas-heading" tabindex="-1">Discovery Atlas.</h2></div><span class="panel-accent" aria-hidden="true">✳</span></div>
+    <p class="journal-copy">Explore artist–genre connections in your retained Keep and Pass choices. These are observed labels, not proof of similarity between artists or a recommendation score. Known history details take priority over loaded catalog metadata.</p>
+    <div class="atlas-filter-grid"><div class="mission-controls" role="group" aria-label="Atlas period">${[['all','All time'],['7','Last 7 days (UTC)'],['30','Last 30 days (UTC)']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-period" data-value="${id}" aria-pressed="${model.period===id}">${label}</button>`).join('')}</div>
+    <div class="mission-controls" role="group" aria-label="Atlas decisions">${[['all','All choices'],['like','Keep only'],['pass','Pass only']].map(([id,label])=>`<button type="button" class="secondary-button" data-action="atlas-direction" data-value="${id}" aria-pressed="${model.direction===id}">${label}</button>`).join('')}</div></div>
+    <p class="journal-copy">${model.from?`${html(model.from)} – ${html(model.to)} UTC · Today is incomplete. ${model.outside} choices outside the date window (including undated/future choices).`:'All retained dates, including undated choices.'} ${model.otherDirection} excluded by choice filter. ${model.undated} undated or future-dated choices in retained history.</p>
+    <p id="atlas-coverage" role="status" aria-live="polite" aria-atomic="true">${model.withBoth} of ${model.decisions} retained choices have both artist and genre details. Artist coverage: ${model.withArtist}/${model.decisions}; genre coverage: ${model.withGenre}/${model.decisions}. ${model.artists} identified artists · ${model.genres} identified genres.</p>
+    ${renderAtlasGraph(model)}
+    ${renderAtlasBridges(model)}
+    ${renderAtlasJourney()}
+    ${renderAtlasRetrospective()}
+    ${model.rows.length?`<p class="journal-copy">Showing ${model.rows.length} of ${model.totalPairs} observed connections, ranked by choice count. Expand a connection for up to three recent retained choices.</p><div class="atlas-connections">${model.rows.map(row=>`<details class="atlas-connection" data-key="${html(row.key)}"><summary><strong>${html(row.artist)} <span aria-hidden="true">↔</span> <span class="sr-only"> and </span>${html(row.genre)}</strong><span>${row.total} choices · ${row.keeps} Keep · ${row.passes} Pass</span></summary><div class="atlas-meter" aria-hidden="true"><span style="width:${100*row.keeps/row.total}%"></span></div><ul class="atlas-samples">${row.samples.map(item=>`<li><strong>${item.action==='like'?'Keep':'Pass'}</strong> <span>${html(item.title||'Song details unavailable')}</span></li>`).join('')}</ul></details>`).join('')}</div>`:'<p class="empty-micro">No artist–genre connections yet for this selection. Change filters or make choices on songs with identified artist and genre details to build your atlas.</p>'}
+  </section>`;
+}
 function renderTaste() {
   const taste = computeTaste(state.history, catalog);
   const genres = taste.genres.filter(([, n]) => n > 0);
@@ -568,6 +658,8 @@ function renderTaste() {
   ${renderSoundDNA()}
   ${tasteReturn()}
   ${renderDiscoveryProfile()}
+  ${tasteReturn()}
+  ${renderDiscoveryAtlas()}
   ${tasteReturn()}
   ${renderAchievements()}
   ${tasteReturn()}

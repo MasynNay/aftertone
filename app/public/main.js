@@ -46,6 +46,8 @@ import {collectionSearchKey} from '/src/collection-pagination.mjs';
 import {addCollectionTracks,MAX_FAVORITE_IDS} from '/src/collection-capacity.mjs';
 import {collectionRecoveryPlan,prepareRecoveredFavorites} from '/src/collection-recovery.mjs';
 import {RECAP_PERIODS} from '/src/listening-recap.mjs';
+import {ATLAS_PERIODS,ATLAS_DIRECTIONS,ATLAS_HISTORY_PERIODS,discoveryAtlas,atlasEvidenceGraph,atlasBridgeSearchDraft,atlasRetrospective} from '/src/discovery-atlas.mjs';
+import {atlasJourneyAdd,atlasJourneyEdit,atlasJourneyDraft,atlasJourneyExport,atlasJourneyReset,atlasJourneyUndoReset} from '/src/atlas-journey.mjs';
 import {JOURNAL_FILTERS,JOURNAL_PATHS,validJournalDate} from '/src/listening-journal.mjs';
 
 const main = document.querySelector('#main-content');
@@ -303,6 +305,11 @@ const collectionRecoveryAttempted=new Set();
 let profileDimension='artists',profileDirection='all'; // View-only inspection.
 let achievementFilter='all'; // View-only progress browsing.
 let missionPeriod='7',activeMission=''; // Optional tab-only goals, never persisted.
+let retrospectivePeriod='all',retrospectiveLabels=false,retrospectiveMilestones=false,retrospectiveReport=null;
+let atlasHistoryPeriod='7'; // Independent read-only comparison lens.
+let atlasJourneyUndo=null; // Lost when a replacement journey starts or the tab reloads.
+let atlasJourney=[]; // Explicit user-selected stops; never persisted.
+let atlasPeriod='all',atlasDirection='all',atlasSelectedKey='',atlasBridgeKey=''; // Read-only Atlas filters, tab only.
 let recapPeriod='all'; // Read-only recap date range.
 let journalFilter='all',journalPage=1,journalPath='all',journalQuery='',journalDate='all'; // Read-only Taste Map browsing.
 // Undo for the most recent removal remains visible while this tab is open.
@@ -1509,6 +1516,20 @@ function render() {
        '.mission-context [data-action="open-missions"]',
        '.mission-context [data-action="mission-dismiss"]'].find(selector=>focusedOldControl.matches?.(selector))
     : null;
+  // Preserve open evidence and exact Atlas control focus across same-view
+  // redraws, not across navigation. Never build selectors from user labels.
+  const oldAtlas=view==='taste'?main.querySelector('.discovery-atlas'):null;
+  const atlasExportOpen=Boolean(oldAtlas?.querySelector('.atlas-journey-export')?.open);
+  const retrospectiveExportOpen=Boolean(oldAtlas?.querySelector('.atlas-retrospective-export')?.open);
+  const focusedExportSummary=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('.atlas-journey-export summary,.atlas-retrospective-export summary')?focusedOldControl.parentElement.classList.contains('atlas-retrospective-export')?'atlas-retrospective-export':'atlas-journey-export':null;
+  const atlasOpenKeys=new Set([...oldAtlas?.querySelectorAll('.atlas-connection[open]')||[]].map(el=>el.dataset.key));
+  const atlasFocusedSummary=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('.atlas-connection summary')
+    ? focusedOldControl.closest('.atlas-connection').dataset.key:null;
+  const atlasFocusedButton=oldAtlas?.contains(focusedOldControl)&&focusedOldControl.matches('button[data-action]')
+    ? {...focusedOldControl.dataset}:null;
+  const focusedCollectionShortcut=view==='collection'&&main.contains(focusedOldControl)&&
+    focusedOldControl.matches('[data-action="collection-quick-filter"]')
+    ? {kind:focusedOldControl.dataset.filterKind,value:focusedOldControl.dataset.filterValue}:null;
   const dnaMethod=view==='taste'?main.querySelector('.dna-method'):null;
   const dnaMethodOpen=Boolean(dnaMethod?.open);
   const dnaMethodFocused=Boolean(dnaMethod?.querySelector('summary')===focusedOldControl);
@@ -1567,9 +1588,11 @@ function render() {
   updateChrome();
   const activeFeed=view==='discover'?getFeed():null;
   const queue=view==='discover'&&!challengeIds.length?discoveryQueueSnapshot(activeFeed):null;
+  // Keep the exact report rendered in the preview for the explicit download.
+  retrospectiveReport=view==='taste'?atlasRetrospective({state,catalog,quizStats,tournaments:duelTournaments,period:retrospectivePeriod,includeLabels:retrospectiveLabels,includeMilestones:retrospectiveMilestones}):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap });
+    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap,atlasPeriod,atlasDirection,atlasSelectedKey,atlasBridgeKey,atlasJourney,atlasJourneyUndo,atlasHistoryPeriod,retrospectiveReport });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -1675,6 +1698,31 @@ function render() {
     const replacement=main.querySelector(discoveryAuxSelector);
     if(replacement&&!replacement.disabled&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
       replacement.focus({preventScroll:true});
+  }
+  if(focusedCollectionShortcut&&view==='collection'&&!modal){
+    const replacement=[...main.querySelectorAll('[data-action="collection-quick-filter"]')].find(button=>
+      button.dataset.filterKind===focusedCollectionShortcut.kind&&button.dataset.filterValue===focusedCollectionShortcut.value);
+    if(replacement&&!replacement.closest('[hidden], [inert]')&&replacement.getClientRects().length)
+      replacement.focus({preventScroll:true});
+  }
+  if(oldAtlas&&view==='taste'){
+    const replacement=main.querySelector('.discovery-atlas');
+    const exportDetails=replacement?.querySelector('.atlas-journey-export');
+    if(exportDetails)exportDetails.open=atlasExportOpen;
+    const retrospectiveDetails=replacement?.querySelector('.atlas-retrospective-export');
+    if(retrospectiveDetails)retrospectiveDetails.open=retrospectiveExportOpen;
+    const cards=[...replacement?.querySelectorAll('.atlas-connection')||[]];
+    for(const card of cards)card.open=atlasOpenKeys.has(card.dataset.key);
+    if(!modal){
+      const target=focusedExportSummary?replacement?.querySelector('.'+focusedExportSummary+' summary'):atlasFocusedSummary!==null?cards.find(card=>card.dataset.key===atlasFocusedSummary)?.querySelector('summary'):
+        atlasFocusedButton?[...replacement?.querySelectorAll('button[data-action]')||[]].find(button=>
+          Object.entries(atlasFocusedButton).every(([key,value])=>button.dataset[key]===value)):null;
+      if(target&&!target.disabled&&!target.closest('[hidden], [inert]')&&target.getClientRects().length)
+        target.focus({preventScroll:true});
+      else if((focusedExportSummary||atlasFocusedSummary!==null||atlasFocusedButton)&&
+              document.activeElement===document.body)
+        replacement?.querySelector('#discovery-atlas-heading')?.focus({preventScroll:true});
+    }
   }
   if(dnaMethod&&view==='taste'){
     const replacement=main.querySelector('.dna-method');
@@ -1797,7 +1845,7 @@ function trapModalTab(event) {
 async function findRelatedForPlaylist(version) {
   const signal=relatedRequestScope.signal;
   if (signal.aborted || version!==seedVersion || !activeSeedProfile() || !seedActive) return;
-  relatedLookupStatus='searching'; render();
+  relatedLookupStatus='searching'; if(view==='discover')render();
   // This work is non-blocking. Deezer charts are already playable while the
   // artist graph loads. Two concurrent lookups limit API pressure.
   const choices=activeSeedProfile()?.artists.slice(0,FAVORITE_ARTIST_LIMIT) || [];
@@ -1819,7 +1867,7 @@ async function findRelatedForPlaylist(version) {
           feed.emptyRefills=0;
           // New artists are fetched proactively, not buried behind old queues.
           void loadMore(state.genre,false,true);
-          render();
+          if(view==='discover')render();
         }
       } catch { /* A provider outage must never turn off fresh discovery. */ }
     }
@@ -1827,7 +1875,7 @@ async function findRelatedForPlaylist(version) {
   await Promise.all(Array.from({length:Math.min(2,choices.length)},()=>worker()));
   if(!signal.aborted && seedActive && version===seedVersion) {
     relatedLookupStatus=seedRelated.length ? 'ready' : 'unavailable';
-    render();
+    if(view==='discover')render();
   }
 }
 
@@ -1860,7 +1908,7 @@ async function warmRelatedFromSaved(version) {
       // neighbors even if a former chart-only feed was exhausted.
       const feed=getFeed();feed.hasMore=true;feed.emptyRefills=0;feed.retryAt=0;
       void loadMore(state.genre,false,true);
-      render();
+      if(view==='discover')render();
     }catch{/* Offline graph data must never block playable chart discoveries. */}
   }));
 }
@@ -1890,7 +1938,7 @@ async function expandRelatedFromLike(track,version) {
     feed.hasMore=true;
     feed.emptyRefills=0;
     if(!searchQuery) void loadMore(state.genre,false,true);
-    render();
+    if(view==='discover')render();
   } catch { /* Discovery continues even if the similar-artist API is down. */ }
 }
 
@@ -3077,6 +3125,152 @@ document.addEventListener('click', async (event) => {
       if(view!=='taste'||!ACHIEVEMENT_FILTERS.includes(action.dataset.filter))return;
       achievementFilter=action.dataset.filter;render();
       main.querySelector('[data-action="achievement-filter"][data-filter="'+achievementFilter+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-retrospective-period':
+    case 'atlas-retrospective-labels':
+    case 'atlas-retrospective-milestones': {
+      if(view!=='taste'||modal||!main.contains(action))return;
+      const kind=action.dataset.action;
+      if(kind==='atlas-retrospective-period'){
+        if(!ATLAS_PERIODS.includes(action.dataset.value))return;
+        retrospectivePeriod=action.dataset.value;
+      }else if(kind==='atlas-retrospective-labels')retrospectiveLabels=!retrospectiveLabels;
+      else retrospectiveMilestones=!retrospectiveMilestones;
+      const value=action.dataset.value;
+      render();
+      [...main.querySelectorAll('[data-action="'+kind+'"]')].find(button=>button.dataset.value===value)?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-retrospective-export': {
+      if(view!=='taste'||modal||!main.contains(action)||!retrospectiveReport||
+         !action.closest('.atlas-retrospective-export')?.open)return;
+      try{
+        const href=URL.createObjectURL(new Blob([JSON.stringify(retrospectiveReport,null,2)+'\n'],{type:'application/json'}));
+        const anchor=document.createElement('a');
+        anchor.href=href;anchor.download='aftertone-retrospective.json';
+        document.body.append(anchor);
+        try{anchor.click();}finally{anchor.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+        toast('Retrospective download prepared.');
+      }catch{toast('Could not prepare retrospective download.');}
+      return;
+    }
+    case 'atlas-journey-add': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||
+         action.dataset.genre!==atlasBridgeKey||action.getAttribute('aria-disabled')==='true')return;
+      const {genre,artist}=action.dataset;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      const next=atlasJourneyAdd(atlasJourney,model,genre,artist);
+      if(next===atlasJourney)return;
+      atlasJourney=next;atlasJourneyUndo=null;
+      render();
+      [...main.querySelectorAll('[data-action="atlas-journey-add"]')].find(button=>button.dataset.genre===genre&&button.dataset.artist===artist)?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-journey-reset':
+    case 'atlas-journey-undo-reset': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled)return;
+      const clearing=action.dataset.action==='atlas-journey-reset';
+      if(clearing&&!atlasJourney.length||!clearing&&(atlasJourney.length||!atlasJourneyUndo))return;
+      const next=clearing?atlasJourneyReset(atlasJourney):atlasJourneyUndoReset(atlasJourney,atlasJourneyUndo);
+      if(next.plan===atlasJourney)return;
+      atlasJourney=next.plan;atlasJourneyUndo=next.undo;
+      render();
+      (main.querySelector(clearing?'[data-action="atlas-journey-undo-reset"]':'[data-action="atlas-journey-reset"]')||$('#atlas-journey-heading'))?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-journey-toggle-completed':
+    case 'atlas-journey-up':
+    case 'atlas-journey-down':
+    case 'atlas-journey-remove': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled)return;
+      const {key}=action.dataset,kind=action.dataset.action;
+      const oldIndex=atlasJourney.findIndex(stop=>stop.key===key);
+      const next=atlasJourneyEdit(atlasJourney,key,kind.slice('atlas-journey-'.length));
+      if(next===atlasJourney)return;
+      atlasJourney=next;
+      render();
+      const targetKey=kind==='atlas-journey-remove'?next[Math.min(oldIndex,next.length-1)]?.key:key;
+      const buttons=[...main.querySelectorAll('.atlas-journey-actions button')];
+      const target=buttons.find(button=>button.dataset.key===targetKey&&button.dataset.action===kind&&!button.disabled)||
+        buttons.find(button=>button.dataset.key===targetKey&&button.dataset.action==='atlas-journey-search'&&!button.disabled);
+      (target||$('#atlas-journey-heading'))?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-journey-export': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled||
+         !action.closest('.atlas-journey-export')?.open)return;
+      const payload=atlasJourneyExport(atlasJourney);
+      if(!payload)return;
+      try{
+        const href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)+'\n'],{type:'application/json'}));
+        const anchor=document.createElement('a');
+        anchor.href=href;anchor.download='aftertone-journey.json';
+        document.body.append(anchor);
+        try{anchor.click();}finally{anchor.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+        toast('Journey download prepared.');
+      }catch{toast('Could not prepare journey download.');}
+      return;
+    }
+    case 'atlas-journey-search': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.disabled)return;
+      const draft=atlasJourneyDraft(atlasJourney,action.dataset.key);
+      if(!draft)return;
+      searchDraft=draft;
+      goTo('discover',{deferTopUp:true});
+      focusMusicSearch();
+      return;
+    }
+    case 'atlas-bridge': {
+      if(view!=='taste'||modal||!main.contains(action)||!action.matches('.atlas-bridge-choice'))return;
+      const key=action.dataset.key;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      if(!model.bridges.groups.some(group=>group.key===key))return;
+      atlasBridgeKey=atlasBridgeKey===key?'':key;
+      render();
+      [...main.querySelectorAll('[data-action="atlas-bridge"]')].find(button=>button.dataset.key===key)?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-bridge-search': {
+      if(view!=='taste'||modal||challengeIds.length||!main.contains(action)||action.dataset.genre!==atlasBridgeKey)return;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      const draft=atlasBridgeSearchDraft(model,atlasBridgeKey,action.dataset.artist);
+      if(!draft)return;
+      searchDraft=draft;
+      goTo('discover',{deferTopUp:true});
+      focusMusicSearch();
+      return;
+    }
+    case 'atlas-history-period': {
+      if(view!=='taste'||modal||!main.contains(action)||!atlasSelectedKey||
+         !ATLAS_HISTORY_PERIODS.includes(action.dataset.value))return;
+      atlasHistoryPeriod=action.dataset.value;
+      render();
+      main.querySelector('[data-action="atlas-history-period"][data-value="'+atlasHistoryPeriod+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-edge': {
+      if(view!=='taste'||modal||!main.contains(action)||!action.matches('.atlas-edge-choice'))return;
+      const key=action.dataset.key;
+      const model=discoveryAtlas(state.history,catalog,{period:atlasPeriod,direction:atlasDirection});
+      if(!atlasEvidenceGraph(model,key).selected)return;
+      atlasSelectedKey=atlasSelectedKey===key?'':key;
+      render();
+      // Keys contain user metadata; compare literal dataset strings rather
+      // than interpolating them into a CSS selector.
+      [...main.querySelectorAll('[data-action="atlas-edge"]')].find(button=>button.dataset.key===key)?.focus({preventScroll:true});
+      return;
+    }
+    case 'atlas-period':
+    case 'atlas-direction': {
+      if(view!=='taste'||modal||!main.contains(action))return;
+      const kind=action.dataset.action,value=action.dataset.value;
+      if(kind==='atlas-period'&&ATLAS_PERIODS.includes(value))atlasPeriod=value;
+      else if(kind==='atlas-direction'&&ATLAS_DIRECTIONS.includes(value))atlasDirection=value;
+      else return;
+      atlasSelectedKey=''; atlasBridgeKey=''; // Never carry hidden selections into a different lens.
+      render();
+      main.querySelector('[data-action="'+kind+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
       return;
     }
     case 'recap-period': {

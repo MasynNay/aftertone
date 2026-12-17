@@ -261,3 +261,16 @@ test('mission navigation uses immediate scroll and explicit clear rather than to
   assert.match(main,/activeMission=value==='none'\?'':value;/);
   assert.doesNotMatch(main,/activeMission===value\?'':value/);
 });
+
+test('Atlas uses scalable text, contrasting pressed controls and native disclosure focus without global palette changes',()=>{
+  assert.match(css,/\.discovery-atlas \.secondary-button\[aria-pressed="true"\]\{background:var\(--accent\);color:var\(--accentInk\)/);
+  assert.match(css,/\.discovery-atlas \.secondary-button\{font-size:\.875rem;min-height:44px;min-width:44px/);
+  assert.match(css,/\.discovery-atlas summary:focus,\s*#discovery-atlas-heading:focus-visible,\s*#atlas-journey-heading:focus-visible\{outline:3px solid var\(--accent\);outline-offset:3px;\}/);
+  assert.match(css,/\.discovery-atlas summary:focus,\.discovery-atlas button:focus-visible\{outline-color:Highlight;\}/);
+  assert.match(css,/@media \(forced-colors:active\)\{\s*\.discovery-atlas \.secondary-button\[aria-pressed="true"\]/);
+});
+test('Atlas rejects stale graph selection, recovers vanished focus and requires reviewed journey export',()=>{
+  assert.match(main,/if\(!atlasEvidenceGraph\(model,key\)\.selected\)return;/);
+  assert.match(main,/else if\(\(focusedExportSummary\|\|atlasFocusedSummary!==null\|\|atlasFocusedButton\)&&\s*document\.activeElement===document\.body\)\s*replacement\?\.querySelector\('#discovery-atlas-heading'\)\?\.focus/);
+  assert.match(main,/case 'atlas-journey-export': \{[\s\S]*?!action\.closest\('\.atlas-journey-export'\)\?\.open\)return;/);
+});
