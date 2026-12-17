@@ -3522,6 +3522,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .discovery-atlas .secondary-button[aria-pressed="true"]{background:var(--accent);color:var(--accentInk);border-color:var(--accent);box-shadow:none;}
 .discovery-atlas .secondary-button[aria-pressed="true"]:hover{background:var(--accent);color:var(--accentInk);}
 .discovery-atlas .secondary-button[aria-disabled="true"]{opacity:1;cursor:default;border-style:dashed;}
+/* Reduced-motion duration overrides can still start a tiny transition on
+ * the default 'all' property in Firefox. Focus indicators must be immediate. */
+.discovery-atlas summary{transition-property:none;outline:3px solid transparent;outline-offset:3px;}
 /* Keep disclosure focus visible even after pointer-to-keyboard or scripted focus transitions. */
 .discovery-atlas summary:focus,
 #discovery-atlas-heading:focus-visible,
