@@ -1,4 +1,3 @@
-import time
 #!/usr/bin/env python3
 """Browser-level smoke checks for the actual generated AFTERTONE Pages site.
 
@@ -11,6 +10,7 @@ import base64
 import re
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
