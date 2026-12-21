@@ -1,3 +1,4 @@
+import time
 #!/usr/bin/env python3
 """Browser-level smoke checks for the actual generated AFTERTONE Pages site.
 
@@ -597,8 +598,16 @@ def check_catalog_outage_recovery(browser, base):
         page.evaluate("window.__aftertoneRecoveryProbe = 'same-document'")
         # Retry once while the provider is still unavailable. Keyboard focus
         # must come back to the new enabled Retry button after the card rerenders.
+        failed_before_retry = state["failed"]
         retry.focus()
         page.keyboard.press("Enter")
+        # A focus assertion alone can pass against the old button before
+        # the asynchronous request completes. Observe a fresh rejection first.
+        deadline = time.monotonic() + TIMEOUT / 1000
+        while state["failed"] <= failed_before_retry and time.monotonic() < deadline:
+            page.wait_for_timeout(50)
+        require(state["failed"] > failed_before_retry,
+                "Retry did not reach the unavailable provider")
         page.wait_for_function("""() => (
             document.querySelector('#main-content .discovery-empty-state') &&
             document.activeElement?.dataset?.action === 'load-more' &&
