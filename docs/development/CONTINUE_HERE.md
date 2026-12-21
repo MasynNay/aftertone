@@ -1,3 +1,8 @@
+## December 21 — provider retry regression
+
+- Atlas #132 is merged; integrated exact head `0ee7752` passed [50167917302](https://github.com/MasynNay/aftertone/actions/runs/50167917302) (Node/build, Chromium, Firefox; deployment skipped).
+- Strengthened synthetic catalog outage test to observe a fresh provider rejection after keyboard Retry before checking focus and recovery. Previously the old focused button could satisfy the wait before the request completed. Fresh CI required; if retry is intentionally deferred by backoff, inspect the timing rather than weakening the assertion. No runtime or provider changes; #2/#3 remain open. No live playback or physical-device verification.
+
 ## December 11 — navigation CI repair
 
 - Exact head `f1d7d41` failed [48718703206](https://github.com/MasynNay/aftertone/actions/runs/48718703206): 620/621 Node tests passed; browser steps skipped. The navigation test expected an inline reduced-motion query after navigation was changed to use the centralized immediate-scroll helper. Updated the assertion to require immediate navigation and retain the helper's reduced-motion check in `1210219`. No runtime change. Fresh exact-head CI required; prior Firefox mission focus failure is not yet verified resolved. No deployment or live-provider testing.
