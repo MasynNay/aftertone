@@ -39,6 +39,8 @@ import {ACHIEVEMENT_FILTERS} from '/src/achievements.mjs';
 import {MISSION_IDS,MISSION_PERIODS} from '/src/discovery-missions.mjs';
 import {smartPlaylists} from '/src/smart-playlists.mjs';
 import {buildSavedQueue,nextSavedIndex} from '/src/saved-playback.mjs';
+import {dailyMixPreview,dailyMixStep,sameDailyLineup,dailyMixReason} from '/src/discovery/daily-mix.mjs';
+import {dailyMixPanel} from './daily-mix-view.js';
 import {rediscoveryPlans} from '/src/rediscovery.mjs';
 import {savedArtistSearchDraft} from '/src/saved-artist-search.mjs';
 import {editPersonalPlaylist,personalPlaylists,playlistBulkPlan,personalPlaylistCsv} from '/src/personal-playlists.mjs';
@@ -167,6 +169,7 @@ let sidebarFiltersCollapsed = false;
 let quizSession = null;
 let quizStats = loadQuizStats(localStorage);
 let current = null;
+let dailyMix=null; // Reviewed lineup or active run, scoped to this Discover visit.
 let renderedListeningTrackId = null; // private: never expose blind-mode identity in card HTML
 let deferDiscoveryPrewarm=false; // Only during navigation to an editable artist draft.
 // Per-timeupdate progress may change, but hundreds of Collection buttons do
@@ -441,6 +444,80 @@ function routeCandidates(genre=state.genre) {
     searching:Boolean(searchQuery),context:{history:state.history,
       seeds:(profile?.artists || []).map(x=>x.artist),related:seedRelated,position:sessionPosition}});
 }
+function mixActive(){return dailyMix?.index>=0;}
+function reviewDailyMix(){
+  return dailyMixPreview({day:new Date().toISOString().slice(0,10),tracks:routeCandidates().tracks,
+    catalog,history:state.history,favorites:state.favorites,currentId:current.id});
+}
+function mixStep(direction){
+  return dailyMixStep(dailyMix,direction,{history:state.history,favorites:state.favorites,
+    failed:failedSources,skipped:unvotedPreviews,lookup});
+}
+function showMixStep(step){
+  dailyMix.index=step.index;
+  unvotedPreviews.delete(step.track.id);
+  current=step.track;
+}
+function drawDailyMix(focusId){
+  const panel=$('#daily-mix');
+  if(!panel)return;
+  panel.innerHTML=dailyMixPanel(dailyMix,state.blind,lookup);
+  if(focusId&&!modal&&!document.body.classList.contains('mobile-filters-open')){
+    const target=document.getElementById(focusId);
+    (panel.contains(target)?target:$('#mix-toggle'))?.focus({preventScroll:true});
+  }
+}
+function leaveDailyMix(){
+  if(mixActive()){
+    stopContinuous();
+    current=dailyMix.original;
+  }
+  dailyMix=null;
+}
+function handleDailyMix(action){
+  if(view!=='discover'||modal||challengeIds.length||searchQuery||!current||animatingChoice||
+     !$('#daily-mix')?.contains(action))return;
+  const kind=action.dataset.action;
+  if(kind==='mix-exit'&&mixActive()){
+    leaveDailyMix();render();$('#mix-toggle')?.focus();return;
+  }
+  if(kind==='mix-toggle'&&dailyMix){
+    if(mixActive())dailyMix.open=!dailyMix.open;
+    else dailyMix=null;
+    return drawDailyMix('mix-toggle');
+  }
+  if(mixActive())return;
+  if(kind==='mix-toggle'||kind==='mix-refresh'){
+    dailyMix={plan:reviewDailyMix(),index:-1,open:true,feed:getFeed(),original:current};
+    return drawDailyMix(action.id);
+  }
+  if(kind!=='mix-start'||!dailyMix?.open||dailyMix.feed!==getFeed())return;
+  const next=reviewDailyMix();
+  if(!sameDailyLineup(dailyMix.plan,next)||dailyMix.original.id!==current.id){
+    dailyMix.plan=next;dailyMix.original=current;
+    dailyMix.notice='The lineup changed. Review the updated picks before playing.';
+    return drawDailyMix('mix-toggle');
+  }
+  const first=mixStep(1);
+  if(!first)return;
+  stopContinuous();
+  dailyMix.open=false;
+  dailyMix.notice='';
+  showMixStep(first);
+  render();
+  $('#stage-play')?.focus();
+  return togglePlayback(current);
+}
+
+// Only explicit skips, committed decisions and completed clips enter here.
+// Route changes still go through chooseNext and cannot consume mix entries.
+function advanceDailyMix(){
+  const step=mixStep(1);
+  if(step)return showMixStep(step);
+  leaveDailyMix();
+  toast('Daily Mix finished. Your previous song is ready.');
+}
+
 function availableCount(genre=state.genre) {return routeCandidates(genre).tracks.length;}
 function upcomingCount(genre=state.genre) {return countUpcoming(routeCandidates(genre).tracks,current?.id);}
 function discoveryQueueSnapshot(feed=getFeed(),ready=upcomingCount()) {
@@ -476,7 +553,7 @@ function focusDiscoveryRecovery() {
 }
 /** Fetch new batches progressively. Counters represent loaded songs, not provider catalog sizes. */
 async function loadMore(genre = state.genre, showStatus = false, prioritizeRelated = false, restoreKeyboardFocus = false) {
-  if (challengeIds.length || (!showStatus && view!=='discover')) return;
+  if (mixActive() || challengeIds.length || (!showStatus && view!=='discover')) return;
   const feed = getFeed(genre);
   cancelStaleDiscovery(feed);
   const requestSearch=searchQuery;
@@ -663,7 +740,7 @@ async function loadMore(genre = state.genre, showStatus = false, prioritizeRelat
 function autoRefillTick() {
   // Do not rebuild the candidate pool every three seconds on unrelated pages
   // or while the tab is hidden. This check does not start or stop audio.
-  if(view!=='discover'||modal||challengeIds.length||document.hidden)return;
+  if(view!=='discover'||modal||challengeIds.length||document.hidden||mixActive())return;
   const feed=getFeed();
   const ready=upcomingCount(state.genre);
   const active=!searchQuery;
@@ -680,7 +757,7 @@ document.addEventListener('visibilitychange',()=>{
   else autoRefillTick();
 });
 function maybeTopUp(restoreKeyboardFocus = false) {
-  if (challengeIds.length) return;
+  if (mixActive() || challengeIds.length) return;
   const feed = getFeed();
   if (upcomingCount(state.genre) < 12 && feed.hasMore && !feed.loading && Date.now()>=feed.retryAt)
     void loadMore(state.genre,false,false,restoreKeyboardFocus);
@@ -853,7 +930,7 @@ function skipUnavailablePreview() {
   }
   continuousListening=false;
   stopAudio();
-  chooseNext();
+  if(mixActive())advanceDailyMix();else chooseNext();
   render();
   // Skipping rebuilds the listening card. Keyboard focus must not be lost.
   if (returnFocus) (current ? $('#stage-play') :
@@ -866,7 +943,7 @@ function advancePreview() {
   // Reaching 22 seconds is a neutral skip, NOT an implicit dislike.
   unvotedPreviews.add(current.id);
   stopAudio();
-  chooseNext();
+  if(mixActive())advanceDailyMix();else chooseNext();
   render();
   maybeTopUp();
   advancingPreview = false;
@@ -875,11 +952,13 @@ function advancePreview() {
 /** Explicit navigation and completed previews are neutral, not rating actions.
  * Only successful/intentional skips can be revisited; broken media is excluded. */
 function rememberCurrentUnrated() {
+  if(mixActive())return;
   if(!current||challengeIds.length||failedSources.has(current.id)||failedAudioId===current.id)return;
   const feed=getFeed();
   feed.recentUnrated=rememberUnratedPreview(feed.recentUnrated,current.id);
 }
 function revisitablePreview() {
+  if(mixActive())return mixStep(-1)?.track||null;
   if(view!=='discover'||challengeIds.length)return null;
   const feed=getFeed();
   if(!feed.recentUnrated?.length)return null;
@@ -897,12 +976,21 @@ function nextUnratedPreview(returnFocus=false) {
   rememberCurrentUnrated();
   unvotedPreviews.add(current.id);
   stopContinuous();
-  chooseNext();render();
+  if(mixActive())advanceDailyMix();else chooseNext();
+  render();
   if(returnFocus) ($('#stage-play') || main).focus({preventScroll:true});
   maybeTopUp(returnFocus);
 }
 function revisitUnratedPreview(returnFocus=false) {
   if(modal||animatingChoice)return;
+  if(mixActive()){
+    const step=mixStep(-1);
+    if(!step)return;
+    stopContinuous();
+    showMixStep(step);render();
+    if(returnFocus)$('#stage-play')?.focus({preventScroll:true});
+    return;
+  }
   const track=revisitablePreview();
   if(!track)return;
   const feed=getFeed();
@@ -923,6 +1011,12 @@ function completePreview() {
     continuousListening=false;
     stopAudio();updatePlaybackView();
     toast('Preview limit reached. Your last song is ready to rate.');
+    return;
+  }
+  if(mixActive()&&!mixStep(1)){
+    continuousListening=false;
+    stopAudio();updatePlaybackView();
+    toast('End of Daily Mix. Rate this last song or leave the mix.');
     return;
   }
   rememberCurrentUnrated();
@@ -1337,6 +1431,7 @@ audio.addEventListener('error', async () => {
 });
 
 function chooseNext() {
+  dailyMix=null;
   cancelPendingChoice();
   if (challengeIds.length && challengeRecovery?.waiting) {
     current=null; // An incomplete link needs a decision before any blind votes.
@@ -1480,6 +1575,7 @@ function goTo(nextView,{deferTopUp=false}={}) {
     if(view==='collection'){progressBackupEpoch++;progressBackupMessage='';}
   }
   if (modal) closeModal();
+  if(nextView!=='discover')leaveDailyMix();
   stopContinuous();
   const previousView=view;
   if(previousView==='discover'&&nextView!=='discover')cancelStaleDiscovery(null);
@@ -1509,6 +1605,9 @@ function render() {
   // Only restore an interactive player's focus if it is still the SAME song.
   // A navigation, deliberate new song or hidden control must not steal focus.
   const focusedOldControl=document.activeElement;
+  const mixFocus=focusedOldControl?.closest?.('#daily-mix')?focusedOldControl.id:null;
+  if(dailyMix&&(view!=='discover'||challengeIds.length||searchQuery||dailyMix.feed!==getFeed()||
+      current?.id!==(mixActive()?dailyMix.plan.entries[dailyMix.index].id:dailyMix.original.id)))dailyMix=null;
   // These controls belong to the listening room, not to a particular song.
   // Autoplay/catalog redraws must not strand focus when the card changes.
   const discoveryAuxSelector=view==='discover'&&main.contains(focusedOldControl)
@@ -1592,7 +1691,7 @@ function render() {
   retrospectiveReport=view==='taste'?atlasRetrospective({state,catalog,quizStats,tournaments:duelTournaments,period:retrospectivePeriod,includeLabels:retrospectiveLabels,includeMilestones:retrospectiveMilestones}):null;
   const pages = createViews({ state, catalog, catalogLookup:lookup, current, allGenres, challengeIds, challengeResponses, challengeSkippedIds, challengeRecovery, challengeDraft:challengeDraftIds, challengeFilterQuery, challengePage, challengeDraftSaved, challengeDraftCustomized, catalogWarning, catalogLive, collectionQuery, collectionSort, collectionPage, collectionGenre, collectionMood, personalPlaylistId,personalPlaylistPage,smartPlaylistId, journalFilter,journalPage,journalPath,journalQuery,journalDate,recapPeriod,removedFavorite: lastRemovedFavorite,
     collectionRecovery:view==='collection'?{...collectionRecoveryPlan(state,catalog,collectionRecoveryAttempted),busy:Boolean(collectionRecoveryFlight),message:collectionRecoveryMessage}:null,
-    feed: activeFeed?{ ...activeFeed, loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap,atlasPeriod,atlasDirection,atlasSelectedKey,atlasBridgeKey,atlasJourney,atlasJourneyUndo,atlasHistoryPeriod,retrospectiveReport });
+    feed: activeFeed?{ ...activeFeed, dailyActive:mixActive(), loading: activeFeed.loading || (!activeFeed.primed && !current), available:queue?.ready??0,queue,autoAdvanceEnabled,previewBudget:listeningBudget,canRevisit:Boolean(revisitablePreview()) }:{}, availableSources, searchQuery, searchDraft, sourceLabel: SOURCE_LABEL[state.source], seedInfo: playlistInfo(), quizSession, quizStats, tournaments:duelTournaments, achievementFilter,profileDimension,profileDirection,missionPeriod,activeMission,sessionRecap,atlasPeriod,atlasDirection,atlasSelectedKey,atlasBridgeKey,atlasJourney,atlasJourneyUndo,atlasHistoryPeriod,retrospectiveReport });
   const side = $('#sidebar-preferences');
   if (side) { side.innerHTML = view === 'discover' ? pages.renderSidebarPreferences() : ''; side.hidden = view !== 'discover'; side.classList.toggle('is-collapsed', sidebarFiltersCollapsed); const toggle = side.querySelector('[data-action=toggle-side-filters]'); if(toggle) {toggle.setAttribute('aria-expanded',String(!sidebarFiltersCollapsed));toggle.textContent = sidebarFiltersCollapsed ? '▸' : '▾';}}
   if (focusedMobileFilterAction && side && document.body.classList.contains('mobile-filters-open')) {
@@ -1629,7 +1728,7 @@ function render() {
     case 'challenges': main.innerHTML = pages.renderChallenges(); break;
     case 'quiz': main.innerHTML = pages.renderQuizLab(); break;
     case 'duels': main.innerHTML = renderDuels({tournaments:duelTournaments,selectedId:selectedDuelId,catalog,favorites:state.favorites,savedTracks:state.savedTracks,volume:state.volume,sound:state.sound,hallSeason}); break;
-    default: main.innerHTML = pages.renderDiscovery();
+    default: main.innerHTML = pages.renderDiscovery();drawDailyMix(mixFocus);
   }
   if(challengeSearchSelection && view==='challenges') {
     const replacement=main.querySelector('#challenge-track-search');
@@ -2103,7 +2202,7 @@ function recordDecision(id, action, extra = {}) {
   if(challengeIds.length)challengeResponses.push({id,action});
   if(action==='like' && meta)void expandRelatedFromLike(meta,seedVersion);
   stopAudio();
-  chooseNext();
+  if(mixActive())advanceDailyMix();else chooseNext();
   render();
   maybeTopUp();
   maybeResumeContinuous();
@@ -2938,6 +3037,10 @@ document.addEventListener('click', async (event) => {
       $('#stage-play')?.focus({preventScroll:true});
       return togglePlayback(current,false);
     }
+    case 'mix-toggle':
+    case 'mix-start':
+    case 'mix-refresh':
+    case 'mix-exit': return handleDailyMix(action);
     case 'play-current': return togglePlayback(current);
     case 'toggle-preview-mode': return togglePreviewMode();
     case 'session-recap-toggle':
@@ -3041,7 +3144,13 @@ document.addEventListener('click', async (event) => {
       const lastId = state.history.at(-1).id;
       if(!commitSessionChange(restoreLastChoice(state)))return;
       stopContinuous();
-      current = lookup(lastId) || selectNext(catalog, state.history, state.genre);
+      const mixIndex=mixActive()?dailyMix.plan.entries.findIndex(item=>item.id===lastId):-1;
+      if(mixIndex>=0&&lookup(lastId)){
+        showMixStep({index:mixIndex,track:{...lookup(lastId),seedReason:dailyMixReason(dailyMix.plan.entries[mixIndex])}});
+      }else{
+        dailyMix=null;
+        current = lookup(lastId) || selectNext(catalog, state.history, state.genre);
+      }
       render();
       if (returnFocus) restoreDecisionFocus('undo');
       return toast('Last choice undone.');

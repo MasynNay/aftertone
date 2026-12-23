@@ -76,3 +76,78 @@ test('mix generation is read-only and historical metadata wins over conflicting 
   assert.equal(catalog.length,3);
   assert.equal(history.length,1);
 });
+
+import {dailyMixPreview,dailyMixStep,sameDailyLineup,dailyMixReason} from '../app/src/discovery/daily-mix.mjs';
+import {dailyMixPanel} from '../app/public/daily-mix-view.js';
+import {createViews} from '../app/public/views.js';
+import {createInitialState} from '../app/src/taste.mjs';
+
+const loaded=[
+  song('original','Held','soul'),song('old','First','rock'),
+  song('search','Search only','rock'),song('youtube:1','Video','rock'),
+  {...song('video','Video','rock'),source:'youtube'},song('a','Next','rock'),
+  song('b','First','blues'),song('c','Unknown artist','soul'),song('d','Last','pop')
+];
+const review=(extra={})=>dailyMixPreview({day,tracks:loaded.filter(t=>t.id!=='search'),
+  catalog:loaded,history:[{id:'old',action:'like'}],favorites:[],currentId:'original',...extra});
+const lookup=id=>loaded.find(t=>t.id===id);
+
+test('review respects route eligibility, held song, video exclusion and historical labels',()=>{
+  const plan=review();
+  assert.deepEqual(plan.entries.map(e=>e.id),['a','d','b']);
+  assert.equal(plan.shortfall,9);
+  assert.equal(dailyMixReason(plan.entries[0]),'Genre · 1 Keep / 0 Passes');
+  assert.equal(dailyMixReason(plan.entries[2]),'Artist · 1 Keep / 0 Passes');
+  assert.equal(review({tracks:[]}).entries.length,0);
+  assert.equal(review({tracks:[lookup('a')]}).entries[0].lane,'adjacent');
+  assert.throws(()=>planDailyMix({day,candidateIds:['a']}),TypeError);
+});
+
+test('a stale date, lineup, preference or reordered pick requires another review',()=>{
+  const plan=review();
+  assert.ok(sameDailyLineup(plan,review()));
+  assert.ok(!sameDailyLineup(plan,review({day:'2026-12-18'})));
+  assert.ok(!sameDailyLineup(plan,review({favorites:['a']})));
+  assert.ok(!sameDailyLineup(plan,{...plan,entries:[...plan.entries].reverse()}));
+  assert.ok(!sameDailyLineup(plan,review({history:[{id:'old',action:'like'},{id:'x',genre:'rock',action:'like'}]})));
+});
+
+test('stepping respects both boundaries, skips missing or blocked songs and revisits neutral picks only',()=>{
+  const plan=review(),opts={history:[],favorites:[],failed:new Set(),skipped:new Set(),lookup};
+  const step=(index,direction,extra={})=>dailyMixStep({plan,index},direction,{...opts,...extra});
+  assert.equal(step(-1,1).track.id,'a');
+  assert.equal(step(2,1),null);
+  assert.equal(step(2,-1),null);
+  assert.equal(step(2,-1,{skipped:new Set(['a'])}).index,0);
+  for(const filter of [{failed:new Set(['d'])},{history:[{id:'d'}]},{favorites:['d']},
+    {lookup:id=>id==='d'?null:lookup(id)}]){
+    assert.equal(step(0,1,filter).track.id,'b');
+    assert.equal(step(2,-1,{...filter,skipped:new Set(['a','d'])}).track.id,'a');
+  }
+  assert.equal(step(0,0),null);
+  assert.equal(lookup('d').seedReason,undefined);
+});
+
+test('blind review never resolves metadata, exposes identities or paints per-song reasons',()=>{
+  const plan=review(),session={plan,index:1,open:true};
+  const markup=dailyMixPanel(session,true,()=>assert.fail('blind view read metadata'));
+  assert.match(markup,/Mystery track 1/);
+  assert.match(markup,/Track 2 of 3/);
+  assert.match(markup,/aria-current="step"/);
+  assert.doesNotMatch(markup,/First|Genre ·|Artist ·|data-id|mix-start/);
+  const visible=dailyMixPanel({...session,index:-1},false,()=>({title:'<img src=x>',artist:'A & B'}));
+  assert.match(visible,/&lt;img src=x&gt;/);
+  assert.match(visible,/A &amp; B/);
+  assert.doesNotMatch(visible,/<img/);
+  assert.match(visible,/Play Daily Mix/);
+  assert.doesNotMatch(dailyMixPanel({plan:review({tracks:[]}),index:-1,open:true},false,lookup),/mix-start/);
+});
+
+test('Discover offers a mix only outside search, empty states and shared challenges',()=>{
+  const current={...loaded[0],source:'deezer'};
+  const render=overrides=>createViews({state:createInitialState(),catalog:[current],current,allGenres:['all'],...overrides}).renderDiscovery();
+  assert.match(render({}),/id="daily-mix"/);
+  for(const options of [{current:null},{searchQuery:'hidden'},{challengeIds:[current.id]}])
+    assert.doesNotMatch(render(options),/id="daily-mix"/);
+  assert.match(render({feed:{dailyActive:true}}),/class="compact-queue"[^>]+hidden/);
+});

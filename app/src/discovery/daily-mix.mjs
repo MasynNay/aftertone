@@ -17,9 +17,10 @@ function mixHash(text){
   return hash>>>0;
 }
 function compareText(a,b){return a<b?-1:a>b?1:0;}
-export function planDailyMix({day,catalog=[],history=[],favoriteIds=[],limit=12}={}){
+export function planDailyMix({day,catalog=[],history=[],favoriteIds=[],limit=12,candidateIds=null}={}){
   if(!validMixDay(day))throw new RangeError('Daily mix requires a valid UTC calendar date');
   if(!Array.isArray(catalog)||!Array.isArray(history)||!Array.isArray(favoriteIds))throw new TypeError('Daily mix inputs must be arrays');
+  if(candidateIds!==null && !(candidateIds instanceof Set))throw new TypeError('Expected a candidate ID set');
   const size=Number.isSafeInteger(limit)?Math.max(1,Math.min(24,limit)):12;
   const validId=id=>typeof id==='string'&&id.trim()!=='';
   const byId=new Map(),latest=new Map(),artists=new Map(),genres=new Map();
@@ -41,6 +42,9 @@ export function planDailyMix({day,catalog=[],history=[],favoriteIds=[],limit=12}
   const count=row=>row?{keeps:row.keeps,passes:row.passes}:{keeps:0,passes:0};
   let eligible=0,excluded=0,unidentified=0,negativeArtist=0;
   for(const track of byId.values()){
+    // Retain the entire catalog for historical label recovery, but only draw
+    // from the caller's eligible discovery pool.
+    if(candidateIds && !candidateIds.has(track.id))continue;
     if(latest.has(track.id)||saved.has(track.id)){excluded++;continue;}
     const artist=label(track.artist,knownArtist),genre=label(track.genre,signalKey);
     if(!artist){unidentified++;continue;}
@@ -73,4 +77,47 @@ export function planDailyMix({day,catalog=[],history=[],favoriteIds=[],limit=12}
   }
   return {day,requested:size,entries,coverage:{retainedChoices:latest.size,eligible,excluded,unidentified,negativeArtist},
     shortfall:size-entries.length};
+}
+
+/** An explicit preview uses the current route's already loaded audio candidates.
+ * Hold the regular card aside so leaving can resume it without a silent skip. */
+export function dailyMixPreview({day,tracks,catalog,history,favorites,currentId}){
+  const candidateIds=new Set(tracks.filter(track=>track?.id && track.id!==currentId &&
+    track.source!=='youtube' && !String(track.id).startsWith('youtube:')).map(track=>track.id));
+  return planDailyMix({day,catalog,history,favoriteIds:favorites,candidateIds});
+}
+
+export function dailyMixReason({lane,evidence}){
+  if(lane==='fresh')return 'New artist and genre in your choices';
+  if(lane==='other')return 'Wildcard · no clear preference yet';
+  const subject=lane==='adjacent'?'Genre':'Artist';
+  const {keeps,passes}=evidence;
+  return subject+' · '+keeps+' Keep'+(keeps===1?'':'s')+' / '+passes+' Pass'+(passes===1?'':'es');
+}
+
+// A background refresh or UTC midnight may change the reviewed lineup.
+// Never substitute a new order or new explanation behind the Play button.
+export function sameDailyLineup(reviewed,next){
+  return reviewed.day===next.day && reviewed.entries.length===next.entries.length &&
+    reviewed.entries.every(({id,lane,evidence},i)=>{
+      const entry=next.entries[i];
+      return id===entry.id && lane===entry.lane && evidence?.keeps===entry.evidence?.keeps &&
+        evidence?.passes===entry.evidence?.passes;
+    });
+}
+
+/** Previous only revisits skipped picks. A vote may be reversed separately
+ * via Undo. Moving forward after Previous must not lose the interrupted pick. */
+export function dailyMixStep({plan,index},direction,{history,favorites,failed,skipped,lookup}){
+  if(![1,-1].includes(direction))return null;
+  const blocked=new Set([...history.map(event=>event.id),...favorites]);
+  for(let i=index+direction;i>=0 && i<plan.entries.length;i+=direction){
+    const entry=plan.entries[i],id=entry.id;
+    if(blocked.has(id)||failed.has(id)||(direction<0&&!skipped.has(id)))continue;
+    const track=lookup(id);
+    if(track && track.source!=='youtube'&&!id.startsWith('youtube:')){
+      return {index:i,track:{...track,seedReason:dailyMixReason(entry)}};
+    }
+  }
+  return null;
 }

@@ -10,6 +10,7 @@ import base64
 import re
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -597,8 +598,16 @@ def check_catalog_outage_recovery(browser, base):
         page.evaluate("window.__aftertoneRecoveryProbe = 'same-document'")
         # Retry once while the provider is still unavailable. Keyboard focus
         # must come back to the new enabled Retry button after the card rerenders.
+        failed_before_retry = state["failed"]
         retry.focus()
         page.keyboard.press("Enter")
+        # A focus assertion alone can pass against the old button before
+        # the asynchronous request completes. Observe a fresh rejection first.
+        deadline = time.monotonic() + TIMEOUT / 1000
+        while state["failed"] <= failed_before_retry and time.monotonic() < deadline:
+            page.wait_for_timeout(50)
+        require(state["failed"] > failed_before_retry,
+                "Retry did not reach the unavailable provider")
         page.wait_for_function("""() => (
             document.querySelector('#main-content .discovery-empty-state') &&
             document.activeElement?.dataset?.action === 'load-more' &&
@@ -1328,6 +1337,127 @@ def check_preview_recovery_keyboard(browser, base):
         context.close()
 
 
+
+def check_daily_mix(browser, base):
+    """Play a reviewed route using fictional metadata and controlled media events."""
+    context=browser.new_context(viewport={"width":320,"height":740},reduced_motion="reduce")
+    origin=urlsplit(base).netloc
+    context.route("**/*",lambda route: route.continue_()
+                  if urlsplit(route.request.url).netloc==origin else route.abort())
+    audio_requests=[]
+    def provider(route):
+        path=urlsplit(route.request.url).path
+        if path.startswith('/track/'):
+            audio_requests.append(path)
+        mock_deezer(route)
+    context.route("https://api.deezer.com/**",provider)
+    page=context.new_page()
+    page.set_default_timeout(TIMEOUT)
+    errors=[]
+    page.on("pageerror",lambda error:errors.append(str(error)))
+    label=f"daily-mix-{browser.browser_type.name}"
+    def card():
+        return page.locator('#listening-card').get_attribute('aria-label')
+    def saved():
+        return page.evaluate("localStorage.getItem('aftertone:session:v1')")
+    def play_ready():
+        page.locator('#stage-play[aria-label="Pause preview"]').wait_for()
+    def position(n):
+        page.wait_for_function("n=>document.querySelector('.mix-label [role=status]')?.textContent.startsWith('Track '+n+' of ')",arg=n)
+    def finish():
+        page.evaluate("""() => {
+          const p=document.querySelector('#player');
+          p.currentTime=22;
+          p.dispatchEvent(new Event('timeupdate'));
+        }""")
+    try:
+        page.goto(base+'/demo/',wait_until='load')
+        page.locator('#listening-card').wait_for()
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():close.first.click()
+        page.evaluate("""() => {
+          const p=document.querySelector('#player');
+          let paused=true,time=0,src='';
+          Object.defineProperties(p,{
+            paused:{configurable:true,get:()=>paused},
+            currentTime:{configurable:true,get:()=>time,set:v=>{time=v}},
+            src:{configurable:true,get:()=>src,set:v=>{src=v}}
+          });
+          p.load=()=>{src='';time=0};
+          p.pause=()=>{paused=true;p.dispatchEvent(new Event('pause'))};
+          p.play=async()=>{paused=false;p.dispatchEvent(new Event('play'))};
+        }""")
+        held=card()
+        before=saved()
+        page.locator('#mix-toggle').focus()
+        page.keyboard.press('Enter')
+        page.locator('#mix-start').wait_for()
+        count=page.locator('.mix-list li').count()
+        require(count==12 and not audio_requests and saved()==before and card()==held,
+                'Review changed the card, storage, preview requests or expected size')
+        require(page.evaluate("""() => {
+            const panel=document.querySelector('#daily-mix');
+            return panel.scrollWidth<=panel.clientWidth+2 &&
+              [...panel.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=43.5)
+        }"""),'Daily Mix overflow or small targets at 320px')
+        blind=page.locator('#listening-card [data-action="toggle-blind"]')
+        blind.click()
+        require('Fixture' not in page.locator('#daily-mix').inner_html() and
+                'Mystery track' in page.locator('#daily-mix').inner_text(),'Blind lineup disclosed identity')
+        blind.click()
+        page.locator('#mix-refresh').click()
+        title=page.locator('.mix-list li strong').first.inner_text()
+        page.locator('#mix-start').focus()
+        page.keyboard.press('Enter')
+        play_ready()
+        position(1)
+        require(title in card() and held!=card() and len(audio_requests)==1 and
+                page.evaluate("document.activeElement.id==='stage-play'"),
+                'Start did not play the reviewed song with keyboard focus')
+        first=card()
+        finish()
+        position(2)
+        play_ready()
+        second=card()
+        page.locator('#previous-unrated').click()
+        require(card()==first,'Previous escaped the mix')
+        page.locator('#next-unrated').click()
+        require(card()==second,'Next lost the interrupted pick')
+        page.locator('#listening-card [data-action="pass"]').click()
+        position(3)
+        require(len(json.loads(saved())['history'])==1,'Pass did not commit once')
+        page.locator('#listening-card [data-action="undo"]').click()
+        position(2)
+        require(card()==second and not json.loads(saved())['history'],'Undo lost the mix position')
+        page.locator('#mix-exit').focus()
+        page.keyboard.press('Enter')
+        require(card()==held and page.evaluate("document.activeElement.id==='mix-toggle' && document.querySelector('#player').paused"),
+                'Exit did not restore paused original and keyboard focus')
+        page.set_viewport_size({"width":1280,"height":900})
+        page.locator('#mix-toggle').click()
+        n=page.locator('.mix-list li').count()
+        require(n>1,'Expected another playable mix')
+        snapshot=saved()
+        page.locator('#mix-start').click()
+        play_ready()
+        for k in range(2,n+1):
+            finish()
+            position(k)
+            play_ready()
+        last=card()
+        finish()
+        require(card()==last and page.evaluate("document.querySelector('#player').paused") and
+                saved()==snapshot,'Final clip crossed into regular autoplay or changed decisions')
+        page.locator('#next-unrated').click()
+        require(card()==held and not page.locator('#mix-exit').count() and saved()==snapshot,
+                'Mix did not finish cleanly after a neutral last skip')
+        require(not errors,'Daily Mix browser errors '+str(errors))
+        print(f'PASS {label}: read-only preview, blind, focus, autoplay, Previous, Pass, Undo, exit and final boundary')
+    except Exception:
+        screenshot(page,'FAILED-'+label)
+        raise
+    finally:
+        context.close()
 
 def check_discovery_atlas(browser, base):
     """Observed artist/genre evidence is readable, bounded and non-mutating."""
@@ -7203,6 +7333,7 @@ def firefox_main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_daily_mix(browser, base)
             check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
@@ -7271,6 +7402,7 @@ def main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_daily_mix(browser, base)
             check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)

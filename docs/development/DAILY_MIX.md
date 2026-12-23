@@ -1,18 +1,17 @@
-# Daily Mix — staged implementation
+# Daily Mix in Discover
 
-The first slice is a read-only local planning engine in `app/src/discovery/daily-mix.mjs`. This is not yet an available UI feature. It uses the supplied UTC calendar date and existing catalog/retained Keep or Pass data. It does not call a provider, persist a playlist, start playback, or claim that a candidate is currently streamable.
+Choose **Preview mix** under the discovery paths. Review up to 12 picks, then select **Play Daily Mix**. Refresh uses songs already loaded in the browser. Opening the lineup does not fetch previews, start audio, save a playlist or record a vote. If the lineup changes before playback, review the replacement and press Play again.
 
-## Current behavior
-- Default 12 unique catalog IDs; bounded to 1–24 requested entries.
-- Excludes rated IDs, saved IDs, unidentified artists and artists with more retained Passes than Keeps. At most one recording per normalized known artist.
-- Familiar: positive artist evidence. Adjacent: positive genre evidence, not artist similarity. Fresh: previously unobserved artist and known genre. Other: insufficient or mixed evidence. No evidence means no invented preference.
-- A deterministic date-based tie order and lane pattern provide variety. Different days may still overlap, and inputs can change within the same day. Conflicting duplicate catalog IDs use the first record. No promise of a new song every day.
-- Returns honest counts and shortfall if the supplied catalog cannot fill the mix. No speculative metadata or preview traffic.
+## How the lineup works
 
-## Next acceptance slices
-1. Add an explicit Daily Mix entry point with a preview of the plan, reasons and catalog coverage; no automatic audio or search.
-2. Integrate with existing candidate eligibility and provider adapter only after user action. Validate actual availability at play time; preserve autoplay preferences, unavailable-preview recovery and ordinary Discover behavior.
-3. Test keyboard navigation, 320px layout, all themes, empty/sparse input, changed history, UTC day rollover and no accidental rating or localStorage mutation on preview.
-4. Consider optional saved mix snapshots only after defining versioning, expiry, privacy and backup behavior. Avoid mandatory streaks, telemetry, accounts or new provider permissions.
+- The planner uses a UTC day to break ties. Equal inputs give the same order. Newly loaded tracks, changed preferences and other paths can produce different results on the same day.
+- Each pick comes from the active path's available audio candidates. Manual search and shared challenges have no Daily Mix. The current card stays outside the mix. The planner excludes saved and rated tracks, unknown artists, and artists with more Passes than Keeps. It selects at most one track per normalized artist.
+- Artist and genre explanations count the most recent retained Keep or Pass per song. Fresh picks have both a known artist and genre absent from retained choices. Wildcards have inconclusive or missing signals. These categories describe available metadata. A short lineup can reflect limited catalog coverage.
+- The order stays fixed after playback starts. The normal player handles preview limits, auto-advance, volume, availability errors, Blind mode and voting. Previous revisits unrated, skipped mix picks. Undo follows the existing last-choice rule. Blind mode hides identities and individual explanations.
+- Autoplay stops on the last pick so it can still be rated. Leaving or advancing beyond the last pick restores the original paused card. Navigation ends the mix. No separate mix history is stored.
 
-Release candidate #131 remains separately verified; this feature branch is post-candidate work. Physical-device acceptance, live provider checks and authorization remain release gates.
+## Verification and follow-up
+
+Run `npm run check`, then `python scripts/browser-smoke.py` and `python scripts/browser-smoke.py --firefox`. The Daily Mix scenario uses fictional provider responses and simulated media. Manually check mobile touch, screen readers, real preview authorization, and background playback on devices before release.
+
+Future work could add an optional session recap showing the picks kept, passed or skipped and an explicit action to turn selected Keeps into a personal playlist. Reconcile Undo before counting and reuse the existing verified storage path.
