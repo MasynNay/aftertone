@@ -1,3 +1,8 @@
+## December 23 — provider recovery preservation
+
+- Exact head `0b517c6` passed [50863642957](https://github.com/MasynNay/aftertone/actions/runs/50863642957): Node/build, Chromium, Firefox and screenshots; deployment skipped. PR #131 currently reports mergeable.
+- Regression `54e9bb9` extends synthetic outage/retry comparison to saved track metadata, volume, discovery mix and source as well as votes and favorites. Fresh exact-head CI required. No runtime change, live provider verification or release. #2/#3 remain open.
+
 ## December 21 — provider retry regression
 
 - Atlas #132 is merged; integrated exact head `0ee7752` passed [50167917302](https://github.com/MasynNay/aftertone/actions/runs/50167917302) (Node/build, Chromium, Firefox; deployment skipped).
