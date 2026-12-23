@@ -591,9 +591,13 @@ def check_catalog_outage_recovery(browser, base):
         require(state["failed"] >= 1, "The test must actually exercise a provider rejection")
         require(page.locator("#listening-card").count() == 0,
                 "An unavailable provider must not invent a playable song")
+        # Compare persisted progress fields, including saved metadata
+        # and preferences, not just the two arrays used for voting.
         saved_before = page.evaluate("""() => {
             const state = JSON.parse(localStorage.getItem('aftertone:session:v1') || '{}');
-            return {favorites: state.favorites || [], history: state.history || []};
+            return {favorites: state.favorites || [], history: state.history || [],
+                    savedTracks: state.savedTracks || [], volume: state.volume,
+                    discoveryMix: state.discoveryMix, source: state.source};
         }""")
         page.evaluate("window.__aftertoneRecoveryProbe = 'same-document'")
         # Retry once while the provider is still unavailable. Keyboard focus
@@ -626,10 +630,12 @@ def check_catalog_outage_recovery(browser, base):
                 "Recovering from Deezer outage unexpectedly reloaded the whole app")
         saved_after = page.evaluate("""() => {
             const state = JSON.parse(localStorage.getItem('aftertone:session:v1') || '{}');
-            return {favorites: state.favorites || [], history: state.history || []};
+            return {favorites: state.favorites || [], history: state.history || [],
+                    savedTracks: state.savedTracks || [], volume: state.volume,
+                    discoveryMix: state.discoveryMix, source: state.source};
         }""")
         require(saved_after == saved_before,
-                "Provider outage/retry must not count as a listening vote or modify favorites")
+                "Provider outage/retry must preserve votes, saved metadata and discovery preferences")
         # Recovery must not silently start continuous playback. The user
         # explicitly retried catalog discovery, not the audio player.
         require(page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
