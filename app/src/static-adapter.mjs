@@ -113,7 +113,7 @@ async function routeApi(url,options={}){
       : requestOptions.signal,
   });
   try{
-    if(url.pathname==='/api/health')return json({status:'ok',name:'AFTERTONE',version:'0.10.1',mode:'static-deezer'});
+    if(url.pathname==='/api/health')return json({status:'ok',name:'AFTERTONE',version:'0.11.0',mode:'static-deezer'});
     if(url.pathname==='/api/catalog')return json({tracks:STARTER_TRACKS,count:STARTER_TRACKS.length,live:true,genres:GENRES,provider:'deezer',providers:['deezer'],expandable:true,youtubeConfigured:false,featuredCount:0,note:'Live Deezer catalog metadata; on-demand preview audio from Deezer. No music files are hosted by AFTERTONE.'});
     if(url.pathname==='/api/discover'){
       if((p.get('source')||'deezer')!=='deezer')return json({error:'Only Deezer discovery is configured on this public site.'},400);
@@ -158,10 +158,14 @@ export function apiFetch(input,options={}){
   if(url.origin!==new URL(location.href).origin)return fetch(input,init);
   if(!url.pathname.startsWith('/api/'))return fetch(input,init);
   if(['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='4173')return fetch(input,init);
-  const method=String(init.method??requestInput?.method??'GET').toUpperCase();
-  if(method!=='GET')return Promise.resolve(json({error:'Only GET requests are supported by the public API adapter.'},405));
   const requestOptions=requestInput && init.signal===undefined
     ? {...init,signal:requestInput.signal}
     : init;
+  // Match native fetch for already canceled requests, even when a static
+  // endpoint can respond without contacting a provider.
+  if(requestOptions.signal?.aborted)
+    return Promise.reject(requestOptions.signal.reason ?? new DOMException('Request canceled','AbortError'));
+  const method=String(init.method??requestInput?.method??'GET').toUpperCase();
+  if(method!=='GET')return Promise.resolve(json({error:'Only GET requests are supported by the public API adapter.'},405));
   return routeApi(url,requestOptions);
 }

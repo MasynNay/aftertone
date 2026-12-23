@@ -1,3 +1,72 @@
+## Integrated candidate — backup restore stabilization (December 9, 2026)
+
+- Prevent stale restore confirmations from overwriting changes to affected storage keys. Verify the full resulting profile after restore and original snapshot after rollback. Avoid rewriting untouched keys; retain legacy optional-key behavior and truthful incomplete-rollback warning. Added five Node regressions and browser quota-failure/retry scenario. Prior CI passed; fresh validation pending.
+
+## December 9 — catalog recovery regression
+
+Exact head `6ac131c` passed [48357585057](https://github.com/MasynNay/aftertone/actions/runs/48357585057): Node/build, Chromium and Firefox; deployment skipped. New regression `115a374` asserts catalog outage retry leaves audio paused, Play available and continuous listening stopped; fresh CI required. Synthetic provider only; #2 remains open pending authorized live checks.
+
+## Integrated candidate — accessibility and navigation stabilization (December 9, 2026)
+
+- Preserve focus on visible song-independent recap and mission controls through automatic preview/card redraw; preserve the open Sound DNA explanation while Taste Map redraws. Artist draft navigation now suppresses initial preview prewarm as well as top-up. Added two Node structural regressions and expanded browser checks. Prior artist shortcut CI passed; current exact-head validation pending.
+
+## Integrated candidate — saved artist discovery shortcut (December 8, 2026)
+
+- Added accessible Explore artist buttons to eligible Collection cards. They prepare a search draft in Discovery without submitting, starting playback or changing saved progress. Preserve collection filters and sort when returning. Invalid metadata and shared challenges excluded. Two Node regressions and a browser flow added; previous recap CI passed, new combined validation pending.
+
+## Integrated candidate — optional session recap (December 8, 2026)
+
+- Added opt-in in-memory Discovery counters for completed automatic previews, explicit Next, unavailable skips and retained deliberate choices. Undo reconciles counted choices; reset/clear does not affect music, budget or storage. Shared challenges excluded, single-preview duration not inferred. New Node/browser coverage added; previous mission context CI passed, new combined validation pending.
+
+## Integrated candidate — mission context (December 8, 2026)
+
+- Selected Discovery Missions now appear in the listening room, using actual reversible progress, explicit search/path exclusions and accessible change/clear controls. Shared challenges omit the context; blind mode retains aggregate-only information. New model/view and browser regressions added. Previous Missions CI passed; fresh combined validation pending. No release.
+
+## Integrated candidate — Discovery Missions (December 8, 2026)
+
+- Added four optional, tab-only goals derived from distinct retained ordinary-discovery choices in current UTC day or seven-day windows. Progress reflects Undo, excludes unsupported contexts and dates, reports metadata coverage and does not alter music preferences or storage. Added keyboard, period, opt-out and Undo regression coverage. Previous Rediscovery CI passed; new combined validation pending.
+
+## Integrated candidate — Rediscovery (December 8, 2026)
+
+- Added three opt-in saved-preview queues: First Keeps, Artist Variety and Unfamiliar Keeps. Each contains at most ten candidates, with explicit evidence rules, honest empty states, keyboard-accessible controls, repeat initially off and focus restored on stop. Existing saved playback and history unchanged. Prior integrated CI passed; new Node/browser validation pending. No release.
+
+## Integrated candidate — performance and preview limits (December 8, 2026)
+
+- Ported #121 catalog identity index, cache invalidation, shared candidate context, lazy view lookup, idempotent player updates and mobile min-width fixes into #131; ported #122 optional 5/10/20/30 completed automatic-preview limits (default unlimited) and swipe-selection guard. Preserved existing feature tests, reconciled controller/view/test changes, and added browser coverage for finite budget completion, neutral votes and manual restart. Prior integrated CI passed; expanded combined CI pending. No release or provider authorization.
+
+## Integrated candidate — December 8, 2026
+
+- Prior combined #131 CI passed. Added seven-target Taste Map section navigation, return controls, trail-to-journal UTC date/path drilldown, date-only reset and responsive comparison-table styling. Shared date handling avoids grouping future/undated choices as dated. Node and cross-browser regressions added; fresh validation pending. No release or new provider calls.
+
+## Integrated v0.13 candidate — December 7, 2026
+
+- Draft PR #131 brings together the API reliability fix, Taste Evolution, Discovery Trails and Sound DNA with combined browser assertions and new cross-feature regressions. Corrected a Chromium test selector collision without changing the expected seven-day count. Combined validation pending; no release.
+
+## Proposed v0.13 — Sound DNA (December 7, 2026)
+
+- Draft PR #130 adds a local musical preference snapshot with distinct recorded choices, artist/genre/mood breadth, repeated Keeps, concentration and explicit coverage, separated by discovery context. Responsive accessible panels and calculation details. Seven Node tests plus keyboard/storage-neutral browser assertions added. No new persistence, provider calls, media or licensing claims. CI pending; not released.
+
+## Proposed v0.13 — Discovery Trails (December 7, 2026)
+
+- Draft PR #129 introduces expandable recent recorded choice trails grouped by UTC date and path, separating manual search, shared challenge and legacy contexts. Missing dates are individual entries; titles and artists use retained or recovered metadata. Bounded UI, unchanged full journal and local session schema. Five Node regressions and keyboard browser smoke added; CI pending. No new media, provider access or release.
+
+## Proposed v0.13 — artist and genre exploration (December 7, 2026)
+
+- Expanded draft PR #128: compare identified artists shared or exclusive to each adjacent period; show genre decision/Keep counts, metadata coverage and bounded rankings. Do not imply first-ever discovery or lifetime favorites. Added regression tests for missing evidence, label normalization, escaping and bounded output; browser assertions verify disclosure. Initial comparison CI passed; expanded CI pending.
+
+## Proposed v0.13 — Taste Evolution (December 7, 2026)
+
+- Draft PR #128: Taste Map compares adjacent periods with decision counts, Keeps, keep rate and identified artists; warns about missing/limited evidence. Uses existing local history, no new data or provider requests. Added Node and browser regressions; pending CI, not released.
+
+## v0.12 reliability follow-up (December 7, 2026)
+
+- Static API requests that are already canceled now reject before returning metadata or beginning provider work. Added cancellation regression coverage and a package-version consistency assertion for health metadata. PR #127 validation of the expanded change is pending; no release.
+
+## v0.12 reliability — static health version alignment (December 7, 2026)
+
+- Corrected the GitHub Pages `/api/health` response, which still advertised `0.10.1` after the repository's published package/release had advanced to `0.11.0`. The endpoint now reports `0.11.0`; a focused adapter regression asserts the health payload's status, app name, version and static mode.
+- This is metadata consistency only: no provider behavior, playback, credentials, persistence or release artifacts changed. CI fixtures do not establish live Deezer availability or rights.
+
 ## v0.12 development — Deployment and P0 reliability verification (December 5, 2026)
 
 - Latest `main` commit `fcd879a` passed [workflow 47611614631](https://github.com/MasynNay/aftertone/actions/runs/47611614631): Node checks, static build/site validation, Chromium and Firefox smoke tests, GitHub Pages artifact upload and deployment.

@@ -68,11 +68,16 @@ test('swipe, Undo and Collection changes are committed only after verified persi
     source.indexOf('const currentTheme = '));
   assert.match(commit,/if\(!saveState\(localStorage,next\)\)/);
   assert.match(commit,/return false;/);
-  assert.match(commit,/state=next;\s*return true;/);
+  assert.match(commit,/state=next;\s*sessionRecap=reconcileRecapChoices\(sessionRecap,state.history\);\s*return true;/);
+  assert.ok(commit.indexOf('return false;')<commit.indexOf('reconcileRecapChoices('),
+    'Recap reconciliation must follow successful durable storage');
   const record=source.slice(source.indexOf('function recordDecision('),
     source.indexOf('function closeModal()'));
   assert.match(record,/if\(!commitSessionChange\(next\)\)/);
   assert.match(record,/if\(challengeIds.length\)challengeResponses.push/);
+  assert.match(record,/if\(!challengeIds.length&&next!==prior\)sessionRecap=noteRecapEvent\(sessionRecap,'choice',state.history.at\(-1\)\)/);
+  assert.ok(record.indexOf('commitSessionChange(next)')<record.indexOf("noteRecapEvent(sessionRecap,'choice'"),
+    'Recap votes must follow verified storage');
   assert.ok(record.indexOf('commitSessionChange(next)')<record.indexOf('challengeResponses.push'),
     'Shared challenge votes must follow verified storage');
   assert.ok(record.indexOf('commitSessionChange(next)')<record.indexOf('chooseNext();'),

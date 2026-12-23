@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createInitialState} from '../app/src/taste.mjs';
 import {STORAGE_KEY,loadState,saveState} from '../app/src/persistence.mjs';
-import {createTournament,DUEL_STORAGE_KEY,loadDuelStore,saveDuelStore} from '../app/src/duels.mjs';
-import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,restoreProgressBackup} from '../app/src/progress-backup.mjs';
+import {createTournament,DUEL_STORAGE_KEY,loadDuelStore,saveDuelStore,nextDuelMatch,voteDuel} from '../app/src/duels.mjs';
+import {BACKUP_FORMAT,BACKUP_VERSION,BACKUP_MAX_BYTES,createProgressBackup,inspectProgressBackup,compareProgressSummaries,compareProgressContents,snapshotProgressForRestore,restoreProgressBackup,reviewProgressBackup} from '../app/src/progress-backup.mjs';
 import {createViews} from '../app/public/views.js';
 
 function storage(initial={}) {
@@ -378,9 +378,9 @@ test('restore confirmation surfaces the comparison and warns when counts fall',(
   assert.match(restore,/WARNING: Restoring would reduce:/);
   assert.match(restore,/Current browser progress could not be verified/);
   assert.match(restore,/if\(!window.confirm\(message\)\)/);
-  assert.match(restore,/restoreProgressBackup\(localStorage,content\)/);
+  assert.match(restore,/restoreProgressBackup\(localStorage,content,\{expectedSnapshot\}\)/);
   assert.ok(restore.indexOf('compareProgressSummaries')<restore.indexOf('window.confirm'));
-  assert.ok(restore.indexOf('window.confirm')<restore.indexOf('restoreProgressBackup(localStorage,content)'));
+  assert.ok(restore.indexOf('window.confirm')<restore.indexOf('restoreProgressBackup(localStorage,content,{expectedSnapshot})'));
 });
 
 test('identity-aware restore warns about same-size replacements and changed decisions without writes',()=>{
@@ -410,4 +410,164 @@ test('retained favorites losing metadata are distinguished from missing IDs and 
   const changes=compareProgressContents(current,inspectProgressBackup(JSON.stringify(replacement)));
   assert.deepEqual(changes,[{label:'Retained favorites losing song details',count:1}]);
   assert.throws(()=>compareProgressContents({},current),/Validated restore plans/);
+});
+
+test('stale confirmation refuses to overwrite a later local change without writing any key',()=>{
+  const dest=populated(),payload=createProgressBackup(populated());
+  const expectedSnapshot=snapshotProgressForRestore(dest,inspectProgressBackup(payload));
+  dest.setItem('aftertone:tune-lab:v1',JSON.stringify({answered:5,correct:4}));
+  const before=dest.entries();
+  const guarded={...dest,setItem:()=>assert.fail('stale restore wrote storage'),removeItem:()=>assert.fail('stale restore removed storage')};
+  assert.throws(()=>restoreProgressBackup(guarded,payload,{expectedSnapshot}),/Saved progress changed while confirming.*Nothing was changed/);
+  assert.deepEqual(dest.entries(),before);
+});
+test('legacy v1 confirmation snapshots only replaced keys, preserving later optional changes',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.version=1;delete raw.playlist;delete raw.lyricOffsets;
+  const payload=JSON.stringify(raw),expectedSnapshot=snapshotProgressForRestore(dest,inspectProgressBackup(payload));
+  dest.setItem('aftertone:lyric-offsets:v1',JSON.stringify({'deezer:200':99}));
+  assert.equal(restoreProgressBackup(dest,payload,{expectedSnapshot}).version,1);
+  assert.equal(JSON.parse(dest.getItem('aftertone:lyric-offsets:v1'))['deezer:200'],99);
+});
+test('restore checks the complete profile after all writes and rolls back cross-key clobbering',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.session.volume=88;raw.lyricOffsets['deezer:200']=99;
+  const before=dest.entries();
+  let clobber=true;
+  const wrapped={...dest,setItem:(key,value)=>{
+    dest.setItem(key,value);
+    if(key==='aftertone:lyric-offsets:v1'&&clobber){clobber=false;dest.setItem(STORAGE_KEY,'{}');}
+  }};
+  assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/previous data was restored/);
+  assert.deepEqual(dest.entries(),before);
+});
+test('rollback does not rewrite untouched keys and reports success only after full readback',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.session.volume=88;raw.quiz.answered=9;
+  const before=dest.entries();
+  let rejected=0;
+  const wrapped={...dest,setItem:(key,value)=>{
+    if(key==='aftertone:tune-lab:v1'){rejected++;throw new Error('quota');}
+    dest.setItem(key,value);
+  }};
+  assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/previous data was restored/);
+  assert.equal(rejected,1);
+  assert.deepEqual(dest.entries(),before);
+});
+test('unverifiable or incomplete rollback is never reported as successful',()=>{
+  const dest=populated(),raw=JSON.parse(createProgressBackup(dest));
+  raw.session.volume=88;raw.quiz.answered=9;
+  const before=dest.entries();
+  let failed=false;
+  const wrapped={...dest,setItem:(key,value)=>{
+    if(key==='aftertone:tune-lab:v1'){failed=true;throw new Error('quota');}
+    if(failed&&key===STORAGE_KEY)return; // silently discard the corrective write
+    dest.setItem(key,value);
+  }};
+  assert.throws(()=>restoreProgressBackup(wrapped,JSON.stringify(raw)),/rollback was incomplete/);
+  assert.notEqual(dest.getItem(STORAGE_KEY),before[STORAGE_KEY]);
+});
+
+test('duplicate history, saved track and tournament identities are rejected on export and restore',()=>{
+  const source=populated();
+  const original=JSON.parse(createProgressBackup(source));
+  const cases=[
+    ['history',STORAGE_KEY,raw=>{raw.session.history.push({...raw.session.history[0],action:'pass'});},raw=>JSON.stringify(raw.session)],
+    ['saved tracks',STORAGE_KEY,raw=>{raw.session.savedTracks.push({...raw.session.savedTracks[0],title:'Conflicting title'});},raw=>JSON.stringify(raw.session)],
+    ['tournaments',DUEL_STORAGE_KEY,raw=>{raw.tournaments.push({...raw.tournaments[0],name:'Conflicting name'});},raw=>JSON.stringify({version:1,tournaments:raw.tournaments})],
+  ];
+  for(const [label,key,mutate,localValue] of cases){
+    const raw=structuredClone(original);mutate(raw);
+    const target=populated(),before=target.entries();
+    assert.throws(()=>restoreProgressBackup(target,JSON.stringify(raw)),/duplicate|damaged/,label);
+    assert.deepEqual(target.entries(),before,label+' restore changed storage');
+    target.setItem(key,localValue(raw));
+    const damaged=target.entries();
+    assert.throws(()=>createProgressBackup(target),/damaged/,label);
+    assert.deepEqual(target.entries(),damaged,label+' export changed storage');
+  }
+});
+test('same-count restore comparison identifies altered saved details and missing or changed duel votes',()=>{
+  const browser=populated(),raw=JSON.parse(createProgressBackup(browser));
+  const initial=raw.tournaments[0],match=nextDuelMatch(initial);
+  const voted=voteDuel(initial,match.id,match.a,1730000000010);
+  raw.tournaments=[voted];
+  browser.setItem(DUEL_STORAGE_KEY,JSON.stringify({version:1,tournaments:[voted]}));
+  const current=inspectProgressBackup(createProgressBackup(browser)),before=browser.entries();
+  const altered=structuredClone(raw);
+  altered.session.savedTracks[0].title='Altered title';
+  altered.tournaments=[initial];
+  const lost=inspectProgressBackup(JSON.stringify(altered));
+  assert.deepEqual(compareProgressSummaries(current.summary,lost.summary).reductions,[]);
+  assert.deepEqual(compareProgressContents(current,lost),[
+    {label:'Retained favorites changing title or artist',count:1},
+    {label:'Retained tournaments losing or changing recorded votes',count:1}
+  ]);
+  altered.session.savedTracks=raw.session.savedTracks;
+  altered.tournaments=[voteDuel(initial,match.id,match.b,1730000000011)];
+  assert.deepEqual(compareProgressContents(current,inspectProgressBackup(JSON.stringify(altered))),[
+    {label:'Retained tournaments losing or changing recorded votes',count:1}
+  ]);
+  const advancedMatch=nextDuelMatch(voted);
+  altered.tournaments=[voteDuel(voted,advancedMatch.id,advancedMatch.a,1730000000012)];
+  assert.deepEqual(compareProgressContents(current,inspectProgressBackup(JSON.stringify(altered))),[]);
+  assert.deepEqual(browser.entries(),before);
+});
+
+test('read-only backup review reports same-size identity changes, reductions and no mutation',()=>{
+  const current=populated(),raw=JSON.parse(createProgressBackup(current));
+  raw.session.savedTracks[0].title='Different title';
+  raw.artists=[];
+  const before=current.entries();
+  const readonly={getItem:current.getItem,setItem:()=>assert.fail('unexpected write'),removeItem:()=>assert.fail('unexpected removal')};
+  const review=reviewProgressBackup(readonly,JSON.stringify(raw));
+  assert.equal(review.summary.version,2);
+  assert.ok(review.lines.includes('Saved songs: 1 → 1 (0)'));
+  assert.ok(review.lines.includes('Retained favorites changing title or artist: 1'));
+  assert.ok(review.lines.some(line=>line.includes('restoring would reduce Favorite artists')));
+  assert.ok(review.lines.at(-1).includes('nothing was restored or uploaded'));
+  assert.deepEqual(current.entries(),before);
+});
+test('backup review distinguishes invalid files, unreadable current data and legacy coverage',()=>{
+  const current=populated(),legacy=JSON.parse(createProgressBackup(current));
+  legacy.version=1;delete legacy.playlist;delete legacy.lyricOffsets;delete legacy.session.savedTracks;
+  const before=current.entries();
+  const review=reviewProgressBackup(current,JSON.stringify(legacy));
+  assert.ok(review.lines.some(line=>line.includes('Older format')));
+  assert.ok(review.lines.some(line=>line.includes('saved IDs lack song details')));
+  assert.ok(review.lines.some(line=>line.includes('Imported playlist songs: unchanged')));
+  assert.deepEqual(current.entries(),before);
+  const unreadable={getItem:()=>{throw new Error('denied')}};
+  assert.ok(reviewProgressBackup(unreadable,JSON.stringify(legacy)).lines.some(line=>line.includes('Comparison unavailable')));
+  assert.throws(()=>reviewProgressBackup(current,'{'),/not valid JSON/);
+  assert.deepEqual(current.entries(),before);
+});
+test('collection offers a distinct read-only file picker and accessible status',()=>{
+  const markup=createViews({state:createInitialState(),catalog:[],current:null,allGenres:['all'],
+    challengeIds:[],challengeResponses:[],catalogWarning:'',catalogLive:true,
+    collectionQuery:'',collectionSort:'recent'}).renderCollection();
+  assert.match(markup,/data-action="check-progress" aria-describedby="collection-backup-note"/);
+  assert.match(markup,/id="progress-check-file"[^>]*type="file"[^>]*hidden/);
+  assert.match(markup,/Check Backup reviews a local file without restoring it/);
+  const code=readFileSync(new URL('../app/public/main.js',import.meta.url),'utf8');
+  const review=code.split('async function checkProgressBackupFile(file) {')[1].split('async function importProgressBackupFile(file) {')[0];
+  assert.match(review,/reviewProgressBackup\(localStorage,content\)/);
+  assert.doesNotMatch(review,/window\.confirm|restoreProgressBackup\(|\.reload\(|\.setItem\(|\.removeItem\(/);
+});
+
+test('backup file reads are invalidated by navigation and same-view redraws preserve feedback and busy controls',()=>{
+  const code=readFileSync(new URL('../app/public/main.js',import.meta.url),'utf8');
+  const nav=code.slice(code.indexOf('function goTo('),code.indexOf('function render()'));
+  assert.match(nav,/if\(view==='collection'\)\{progressBackupEpoch\+\+;progressBackupMessage='';\}/);
+  assert.match(code,/main\.innerHTML = pages\.renderCollection\(\);\s*syncProgressBackupControls\(\);/);
+  assert.match(code,/status\.hidden=!progressBackupMessage;status\.textContent=progressBackupMessage/);
+  assert.match(code,/for\(const action of \['backup-progress','check-progress','restore-progress'\]\)/);
+  for(const name of ['checkProgressBackupFile','importProgressBackupFile']){
+    const start=code.indexOf('async function '+name+'(file)');
+    const end=code.indexOf('\n}',start);
+    const body=code.slice(start,end);
+    assert.match(body,/const epoch=progressBackupEpoch/);
+    assert.match(body,/const content=await file\.text\(\);\s*if\(view!=='collection'\|\|epoch!==progressBackupEpoch\)return;/);
+    assert.match(body,/finally \{\s*progressRestoreBusy=false;\s*syncProgressBackupControls\(\);/);
+  }
 });
