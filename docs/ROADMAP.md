@@ -1,3 +1,9 @@
+## December 26, 2026 — Daily Mix recap and playlists
+
+Draft [#134](https://github.com/MasynNay/aftertone/pull/134) now connects the reviewed Daily Mix lineup to playback, a per-pick recap and selected Keeps in personal playlists. The recap is temporary, supports Blind mode and reconciles Undo. Playlist creation and append reuse verified session storage. See [Daily Mix](development/DAILY_MIX.md) for behavior and test coverage. This work stays separate from the release candidate in #131.
+
+Next, test the complete flow on touch devices and with a screen reader. A future **Revisit skips** action could offer a second pass over available, unrated picks from the same run. Keep the original order, exclude failed previews and new votes, and require explicit playback.
+
 ## December 11 release focus correction
 
 - Exact head `b0fb641` passed 621/621 Node tests and static build in [48842660312](https://github.com/MasynNay/aftertone/actions/runs/48842660312), but Chromium stopped at the invalid restore focus assertion before Firefox. The prior test navigated away and back, leaving focus on the named main landmark; the backup completion only handled body/action focus.

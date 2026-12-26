@@ -3551,3 +3551,65 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .discovery-atlas .atlas-bridge-choice>*{min-width:0;max-width:100%;}
 .discovery-atlas .atlas-retrospective-metrics>div{overflow-wrap:anywhere;}
 .discovery-atlas .atlas-connection summary::before{flex:none;}
+
+/* Daily Mix uses the current theme and has no animated or audio-dependent UI. */
+#daily-mix {
+  margin-top:12px; padding:12px 16px; min-width:0; border:1px solid var(--border);
+  background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 8%,var(--surface)),var(--surface) 65%);
+  border-radius:16px; color:var(--text); overflow-wrap:anywhere;
+}
+.mix-bar,.mix-label,.mix-actions {display:flex;align-items:center;gap:10px;min-width:0;}
+.mix-bar,.mix-actions {flex-wrap:wrap;justify-content:space-between;}
+.mix-label h2 {margin:0;font-size:1.04rem;letter-spacing:-.02em;}
+.mix-label span[role],#mix-details p,.mix-list span,.mix-list small {font-size:.82rem;line-height:1.5;}
+.mix-mark {display:flex;align-items:center;justify-content:center;gap:3px;flex:none;width:42px;height:42px;background:var(--surface2);border-radius:50%;}
+.mix-mark i {width:3px;height:9px;background:var(--accent);border-radius:3px;}
+.mix-mark i:nth-child(2){height:19px;}
+.mix-mark i:nth-child(3){height:26px;}
+.mix-mark i:nth-child(4){height:15px;}
+#daily-mix button {min-height:44px;max-width:100%;white-space:normal;}
+#daily-mix button:focus-visible {outline:2px solid var(--text);outline-offset:3px;}
+.mix-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px;padding:0;list-style:none;}
+.mix-list li {display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface);min-width:0;}
+.mix-list [aria-current] {border-color:var(--text);}
+.mix-list div {min-width:0;}
+.mix-list strong,.mix-list span,.mix-list small {display:block;}
+.mix-list strong {font-size:.92rem;}
+.mix-list small {margin-top:4px;}
+.mix-number {font-variant-numeric:tabular-nums;font-weight:700;flex:none;}
+.mix-steps {display:flex;gap:4px;margin-top:10px;}
+.mix-steps i {flex:1;height:4px;background:var(--surface3);border-radius:6px;}
+.mix-steps .past {background:var(--accent);}
+.mix-steps .here {background:var(--text);}
+@media(max-width:540px){
+  #daily-mix {padding:12px;}
+  .mix-actions {width:100%;}
+  .mix-actions button {flex:1 1 90px;}
+}
+
+.mix-recap {border-top:1px solid var(--border);margin-top:12px;padding-top:12px;}
+.mix-recap p,.mix-recap small,.mix-track span {font-size:.84rem;line-height:1.5;}
+.mix-recap .mix-bar strong {font-size:.92rem;}
+.mix-totals,.mix-results-list {display:grid;gap:8px;margin:12px 0;}
+.mix-totals {grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));}
+.mix-totals div {background:var(--surface2);border-radius:12px;padding:10px 12px;}
+.mix-totals dt {font-size:.8rem;}
+.mix-totals dd {margin:3px 0 0;font-weight:750;font-size:1.35rem;}
+.mix-recap fieldset,.mix-recap legend {border:0;padding:0;margin:0;min-width:0;}
+.mix-recap legend {font-weight:700;}
+.mix-results-list {grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));list-style:none;padding:0;}
+.mix-result {display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:12px;padding:12px;min-height:56px;height:100%;background:var(--surface);}
+label.mix-result,.mix-recap summary {cursor:pointer;}
+.mix-result:has(:checked) {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface));}
+.mix-track {flex:1;min-width:0;font-size:.92rem;}
+.mix-track span {display:block;}
+.mix-result input {margin:0;width:20px;height:20px;flex:none;accent-color:var(--accent);}
+.mix-editor {display:flex;align-items:end;flex-wrap:wrap;gap:10px;}
+.mix-editor label {flex:1 1 180px;min-width:0;font-size:.85rem;}
+.mix-editor input,.mix-editor select {display:block;margin-top:6px;width:100%;min-width:0;min-height:44px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;color:var(--text);background:var(--surface);}
+.mix-editor button:disabled {opacity:.6;cursor:default;}
+.mix-recap summary {padding:12px 0;min-height:44px;font-weight:650;}
+.mix-recap details {margin-bottom:10px;}
+#mix-save-error:empty {margin:0;}
+#mix-save-error:not(:empty) {font-weight:650;}
+.mix-list .mix-outcome {font-weight:700;}
