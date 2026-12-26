@@ -10,8 +10,24 @@ Choose **Preview mix** under the discovery paths. Review up to 12 picks, then se
 - The order stays fixed after playback starts. The normal player handles preview limits, auto-advance, volume, availability errors, Blind mode and voting. Previous revisits unrated, skipped mix picks. Undo follows the existing last-choice rule. Blind mode hides identities and individual explanations.
 - Autoplay stops on the last pick so it can still be rated. Leaving or advancing beyond the last pick restores the original paused card. Navigation ends the mix. No separate mix history is stored.
 
-## Verification and follow-up
+## Review and save
 
-Run `npm run check`, then `python scripts/browser-smoke.py` and `python scripts/browser-smoke.py --firefox`. The Daily Mix scenario uses fictional provider responses and simulated media. Manually check mobile touch, screen readers, real preview authorization, and background playback on devices before release.
+During playback, **Show lineup** identifies the current pick and the outcome of each earlier pick. Finish the mix or use **Leave mix**, then choose **Review mix** above the player. Each pick has one outcome. Replaying a skipped pick replaces its earlier result.
 
-Future work could add an optional session recap showing the picks kept, passed or skipped and an explicit action to turn selected Keeps into a personal playlist. Reconcile Undo before counting and reuse the existing verified storage path.
+| Outcome | Meaning |
+| --- | --- |
+| Kept or passed | A decision saved during this run that is still in your history. Undo removes it from that total. |
+| Skipped | You advanced without voting or a preview finished and advanced automatically. |
+| Unavailable | Playback failed and the player advanced or you skipped the failure. |
+| Unrated | You reached the pick and left it undecided, or undid the vote. |
+| Not reached | The pick never became the current card. |
+
+These counts describe the lineup. They do not measure listening time. Blind mode uses numbered mystery tracks for both the lineup and recap.
+
+The recap starts with all remaining saved Keeps checked. Select the songs you want, choose a new or existing playlist, then use **Create playlist** or **Add to playlist**. New songs follow the mix order. Existing entries keep their positions. The proposed edit is validated in memory and saved in one verified session write. If saving fails, the selection and name stay available for retry. **View playlist** opens the edited list in Collection. Later Undo can remove a favorite. As with other playlists its reference stays in the saved list and may become unavailable.
+
+Only the latest run is held in memory. Dismissing the recap, starting another mix, changing discovery feeds, navigating away from Discover or reloading clears it. Opening another preview and closing it without starting preserves the prior recap. Saved playlists use the existing Collection format. No separate run history, provider request or audio file is needed to save.
+
+## Verification
+
+Run `npm run check`, then `python scripts/browser-smoke.py` and `python scripts/browser-smoke.py --firefox`. The Daily Mix scenario uses fictional provider responses and simulated media. It exercises an unavailable automatic preview, Undo during and after the run, selective saving, a dropped write and retry, duplicate names, appending to an existing playlist and navigation to Collection. Manually check mobile touch, screen readers, real preview authorization and background playback on devices before release.

@@ -370,14 +370,16 @@ def browser_case(browser, base, width, height):
                     "Completed cup did not enter Hall of Fame")
             # Capture the verified podium BEFORE requesting the CSV: Export
             # intentionally shows a toast, which is not part of the podium UI.
-            page.evaluate("""() => {
+            page.evaluate("""async () => {
                 document.activeElement?.blur?.();
+                await document.fonts.ready;
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
                 // The app intentionally uses smooth scrolling. Disable it only
                 // for the evidence capture so screenshots are deterministic.
                 document.documentElement.style.setProperty('scroll-behavior','auto','important');
                 document.documentElement.scrollTop = 0;
                 document.body.scrollTop = 0;
-                window.scrollTo(0, 0);
+                window.scrollTo({top:0,behavior:"instant"});
             }""")
             page.wait_for_function("() => Math.abs(window.scrollY) <= 2",timeout=TIMEOUT)
             # Winning the final also shows a toast. Wait for its CSS fade to
@@ -1429,10 +1431,87 @@ def check_daily_mix(browser, base):
         page.locator('#listening-card [data-action="undo"]').click()
         position(2)
         require(card()==second and not json.loads(saved())['history'],'Undo lost the mix position')
+        for n,action in enumerate(['like','pass','like','like'],3):
+            page.locator(f'#listening-card [data-action="{action}"]').click()
+            position(n)
+        page.locator('#stage-play').click()
+        play_ready()
+        # Fail just the next automatic play. A broken clip is not a neutral completion.
+        page.evaluate("""() => {
+          const p=document.querySelector('#player'),play=p.play;
+          p.play=async()=>{p.play=play;throw Error('Fixture unavailable')};
+        }""")
+        finish()
+        position(8)
+        play_ready()
+        page.locator('#mix-toggle').click()
+        require(page.locator('.mix-outcome').all_inner_texts()[:8]==
+                ['Skipped','Kept','Passed','Kept','Kept','Skipped','Unavailable','Current pick'],
+                'Lineup did not distinguish a failed automatic preview from a skip')
         page.locator('#mix-exit').focus()
         page.keyboard.press('Enter')
         require(card()==held and page.evaluate("document.activeElement.id==='mix-toggle' && document.querySelector('#player').paused"),
                 'Exit did not restore paused original and keyboard focus')
+        def totals():
+            return page.locator('.mix-totals div').evaluate_all("""rows=>Object.fromEntries(
+              rows.map(r=>[r.querySelector('dt').textContent,Number(r.querySelector('dd').textContent)]))""")
+        before_review=saved()
+        requests=len(audio_requests)
+        page.locator('#mix-results-toggle').focus()
+        page.keyboard.press('Enter')
+        require(totals()=={'Kept':3,'Passed':1,'Skipped':2,'Unavailable':1,'Unrated':1,'Not reached':4}
+                and saved()==before_review and len(audio_requests)==requests,
+                'Review double-counted Previous, changed storage or requested a preview')
+        page.locator('#listening-card [data-action="undo"]').click()
+        require(totals()['Kept']==2 and totals()['Unrated']==2 and
+                page.locator('[data-mix-pick]').count()==2,'Undo did not reconcile the closed run')
+        page.locator('#mix-pick-1').uncheck()
+        page.locator('#mix-pick-3').uncheck()
+        require(page.locator('#mix-submit').is_disabled(),'Empty playlist should be disabled')
+        page.locator('#mix-pick-3').check()
+        page.locator('#mix-name').fill('My <mix> & more')
+        page.locator('#mix-others summary').click()
+        blind.click()
+        require('Fixture' not in page.locator('#mix-results').inner_html()
+                and 'deezer:' not in page.locator('#mix-results').inner_html()
+                and 'Mystery track 4' in page.locator('#mix-results').inner_text()
+                and page.locator('#mix-name').input_value()=='My <mix> & more'
+                and not page.locator('#mix-pick-1').is_checked(),'Blind recap leaked identity or reset selection')
+        require(page.evaluate("""() => {
+          const panel=document.querySelector('#daily-mix');
+          return panel.scrollWidth<=panel.clientWidth+2 &&
+            [...panel.querySelectorAll('label,button,summary')].every(b=>b.getBoundingClientRect().height>=43.5)
+        }"""),'Mix recap overflow or small tap targets at 320px')
+        blind.click()
+        before_save=saved()
+        page.evaluate("""() => {
+          const set=Storage.prototype.setItem;
+          window.mixWrites=0;
+          Storage.prototype.setItem=function(k,v){
+            if(k==='aftertone:session:v1' && ++window.mixWrites===1)return;
+            return set.call(this,k,v);
+          };
+          window.restoreWrites=()=>{Storage.prototype.setItem=set};
+        }""")
+        page.locator('#mix-submit').click()
+        require(saved()==before_save and 'not saved' in page.locator('#mix-save-error').inner_text()
+                and page.locator('#mix-pick-3').is_checked(),'Failed save lost the draft or changed storage')
+        page.locator('#mix-submit').focus()
+        page.keyboard.press('Enter')
+        page.locator('#mix-success').wait_for()
+        require(page.evaluate("document.activeElement.id==='mix-success' && window.mixWrites===2"),
+                'Retry did not write exactly once or restore keyboard focus')
+        page.evaluate('restoreWrites()')
+        snapshot=json.loads(saved())
+        playlist=snapshot.pop('personalPlaylists')[0]
+        expected=json.loads(before_save)
+        expected.pop('personalPlaylists',None)
+        require(snapshot==expected and playlist['trackIds']==[snapshot['favorites'][1]]
+                and playlist['name']=='My <mix> & more','Playlist membership or unrelated state changed')
+        page.locator('#mix-dismiss').click()
+        require(not page.locator('#mix-results-toggle').count() and
+                page.evaluate("document.activeElement.id==='mix-toggle'"),'Dismiss lost focus')
+        held=card()
         page.set_viewport_size({"width":1280,"height":900})
         page.locator('#mix-toggle').click()
         n=page.locator('.mix-list li').count()
@@ -1451,8 +1530,34 @@ def check_daily_mix(browser, base):
         page.locator('#next-unrated').click()
         require(card()==held and not page.locator('#mix-exit').count() and saved()==snapshot,
                 'Mix did not finish cleanly after a neutral last skip')
+        page.locator('#mix-results-toggle').click()
+        require(totals()=={'Kept':0,'Passed':0,'Skipped':n} and not page.locator('#mix-save').count(),
+                'Neutral run retained the previous recap or offered an empty playlist')
+        page.locator('#mix-toggle').click()
+        page.locator('#mix-start').click()
+        play_ready()
+        page.locator('#listening-card [data-action="like"]').click()
+        position(2)
+        page.locator('#mix-exit').click()
+        page.locator('#mix-results-toggle').click()
+        page.locator('#mix-name').fill('my <MIX> & more')
+        existing=saved()
+        page.locator('#mix-submit').click()
+        require(saved()==existing and 'taken' in page.locator('#mix-save-error').inner_text(),
+                'Duplicate name created a playlist')
+        page.locator('#mix-destination').select_option(playlist['id'])
+        page.locator('#mix-submit').click()
+        amended=json.loads(saved())
+        require(len(amended['personalPlaylists'])==1 and
+                amended['personalPlaylists'][0]['trackIds']==playlist['trackIds']+[amended['favorites'][-1]],
+                'Existing playlist did not preserve its order')
+        page.locator('#mix-view-playlist').click()
+        require(page.locator('#personal-playlist-select').input_value()==playlist['id'] and
+                page.evaluate("document.activeElement.id==='personal-playlist-status'") and
+                '2 of 2' in page.locator('#personal-playlist-status').inner_text(),
+                'View playlist did not open the edited playlist in Collection')
         require(not errors,'Daily Mix browser errors '+str(errors))
-        print(f'PASS {label}: read-only preview, blind, focus, autoplay, Previous, Pass, Undo, exit and final boundary')
+        print(f'PASS {label}: read-only preview, blind, focus, autoplay, Previous, Undo, exit, final boundary, recap, playlist retry and append')
     except Exception:
         screenshot(page,'FAILED-'+label)
         raise
@@ -5751,6 +5856,7 @@ def check_duels_keyboard_continuity(browser, base):
                 'Completed league did not survive reload')
         original=page.evaluate("""() => JSON.parse(localStorage.getItem('aftertone:duels:v1')).tournaments.at(-1)""")
         page.locator('#duel-active-event [data-duel-action="rematch"]').click()
+        page.locator('#duel-active-event [data-duel-vote]').first.wait_for(state='visible',timeout=TIMEOUT)
         require(page.locator('#duel-active-event [data-duel-vote]').count()==2,
                 'Rematch did not open a fresh league')
         require('Previous meetings:' in page.locator('.duel-match-record').inner_text(),
