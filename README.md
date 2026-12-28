@@ -14,7 +14,7 @@ Explore real music, discover outside your usual rotation, save what you love, an
 
 **Free to use · MIT licensed · No account required · Browser based**
 
-> **Project status:** AFTERTONE is intentionally paused at a stable v0.11.0 baseline while the larger unreleased development candidate is reviewed. The exact resume plan is in [the paused checkpoint](docs/development/PAUSED_CHECKPOINT.md).
+> **Project status:** AFTERTONE is intentionally paused after a verified development milestone was merged and deployed. The formal release remains v0.11.0; the exact resume plan is in [the paused checkpoint](docs/development/PAUSED_CHECKPOINT.md).
 
 </div>
 
