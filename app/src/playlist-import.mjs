@@ -1,5 +1,8 @@
 /** Local-only playlist import helpers. No Spotify API, credentials or scraping. */
 const MAX_ROWS = 5000;
+function checkInputRows(count) {
+  if (count > MAX_ROWS) throw new Error('Choose a playlist with at most 5,000 input songs. Your previous import has not been replaced.');
+}
 const tidy = (value, max = 180) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const canonical = (value) => tidy(value, 180).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export const trackIdentity = (artist, title) => `${canonical(artist)}::${canonical(title)}`;
@@ -31,23 +34,33 @@ export function parseCSV(text, maxRows = MAX_ROWS + 2) {
 }
 
 function cleanTrack(artist, title) {
+  // Do not turn malformed JSON values into invented names (e.g. [object Object]).
+  if (typeof artist !== 'string' || typeof title !== 'string') return null;
   artist = tidy(artist); title = tidy(title);
-  if (!artist || !title || artist.length < 2 || title.length < 1) return null;
-  if (/^https?:\/\//i.test(artist) || /^https?:\/\//i.test(title)) return null;
-  if (/^(unknown|various artists|n\/a)$/i.test(artist)) return null;
   // Some exports use ';' or '|' between artist credits. Retain the lead artist.
   artist = artist.split(/\s*(?:;|\|)\s*/)[0].trim();
+  if (!artist || !title || artist.length < 2) return null;
+  if (/^https?:\/\//i.test(artist) || /^https?:\/\//i.test(title)) return null;
+  if (/^(unknown|various artists|n\/a)$/i.test(artist)) return null;
   return { artist, title };
 }
 function artistName(value) {
-  if (Array.isArray(value)) return value.map(artistName).find(Boolean) || '';
-  if (value && typeof value === 'object') return value.name || value.artist || '';
-  return value;
+  const credit = item => {
+    if (typeof item === 'string') return item.trim();
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
+    return [item.name, item.artist].find(name => typeof name === 'string' && name.trim()) || '';
+  };
+  if (Array.isArray(value)) {
+    for (const item of value) { const name = credit(item); if (name) return name; }
+    return '';
+  }
+  return credit(value);
 }
 function jsonTracks(raw) {
   const list = Array.isArray(raw) ? raw : raw?.tracks?.items || raw?.tracks || raw?.items || [];
   if (!Array.isArray(list)) throw new Error('JSON must contain a list of playlist tracks.');
-  return list.slice(0, MAX_ROWS).map(entry => {
+  checkInputRows(list.length);
+  return list.map(entry => {
     const track = entry?.track || entry;
     return cleanTrack(artistName(track?.artists || track?.artist || entry?.artist), track?.name || track?.title || entry?.title);
   });
@@ -71,11 +84,14 @@ export function parsePlaylist(text) {
     const titleAt = find(['trackname','songname','title','name','tracktitle','track']);
     const artistAt = find(['artistname','artistnames','artist','artists','primaryartist','artistname1']);
     if (titleAt >= 0 && artistAt >= 0) {
-      items = rows.slice(1, MAX_ROWS + 1).map(row => cleanTrack(row[artistAt], row[titleAt]));
+      checkInputRows(rows.length - 1);
+      items = rows.slice(1).map(row => cleanTrack(row[artistAt], row[titleAt]));
     } else {
       // User paste format: "Artist - Song", one per line. Avoid accidentally
       // interpreting a full unfamiliar CSV as an artist's name.
-      items = text.split(/\r?\n/).slice(0, MAX_ROWS).map(line => {
+      const lines = text.split(/\r\n|\n|\r/).filter(line => line.trim());
+      checkInputRows(lines.length);
+      items = lines.map(line => {
         const parts = line.split(/\s+(?:—|–|-|\|)\s+/);
         return parts.length >= 2 ? cleanTrack(parts[0], parts.slice(1).join(' - ')) : null;
       });
@@ -100,10 +116,12 @@ export function buildSeedProfile(playlist) {
   for (const entry of (playlist?.tracks || []).slice(0, MAX_ROWS)) {
     const t = cleanTrack(entry?.artist, entry?.title);
     if (!t) continue;
+    const identity = trackIdentity(t.artist, t.title);
+    if (seenTracks.has(identity)) continue;
+    seenTracks.add(identity);
     const key = canonical(t.artist);
     const previous = counts.get(key);
     counts.set(key, { artist: previous?.artist || t.artist, count: (previous?.count || 0) + 1 });
-    seenTracks.add(trackIdentity(t.artist, t.title));
   }
   const artists = [...counts.values()].sort((a,b) => b.count - a.count || a.artist.localeCompare(b.artist));
   return { artists, seenTracks, totalSongs: seenTracks.size, artistCount: artists.length };

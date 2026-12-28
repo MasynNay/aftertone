@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listeningJournal} from '../app/src/listening-journal.mjs';
+import {listeningJournal,validJournalDate,journalDateKey} from '../app/src/listening-journal.mjs';
 import {createInitialState,recordChoice} from '../app/src/taste.mjs';
 import {sanitizeState} from '../app/src/persistence.mjs';
 import {getPassportProgress} from '../app/src/discovery/passport.mjs';
@@ -74,4 +74,33 @@ test('Taste Map renders real genre coverage and accessible journal controls',()=
   assert.match(html,/id="journal-search"/);assert.match(html,/value="&lt;unsafe&gt;"/);
   assert.match(html,/data-path="legacy" aria-pressed="true"/);
   assert.match(html,/data-action="journal-clear"/);
+});
+
+
+test('journal date and route drilldown uses UTC boundaries, search and action before pagination',()=>{
+  const start=Date.UTC(2026,11,8),now=start+3600000;
+  const h=[{id:'a',at:start-1,route:'balanced',action:'like',artist:'Artist'},
+    {id:'b',at:start,route:'balanced',action:'like',artist:'Artist'},
+    {id:'c',at:now,route:'balanced',action:'pass',artist:'Artist'},
+    {id:'d',at:now,route:'balanced',context:'search',action:'like',artist:'Artist'},
+    {id:'e',at:now+1,route:'balanced',action:'like'},
+    {id:'f',route:'balanced',action:'pass'}];
+  const before=JSON.stringify(h);
+  const result=listeningJournal(h,[],{date:'2026-12-08',path:'balanced',query:'artist',filter:'like',page:99,now});
+  assert.equal(result.total,1);assert.equal(result.entries[0].at,start);assert.equal(result.page,1);
+  assert.equal(result.counts.all,6);assert.equal(result.date,'2026-12-08');
+  assert.equal(listeningJournal(h,[],{date:'2026-12-07',now}).total,1);
+  assert.equal(listeningJournal(h,[],{date:'undated',now}).total,2);
+  assert.equal(listeningJournal(h,[],{date:'2026-02-30',now}).date,'all');
+  assert.equal(journalDateKey(now+1,now),null);
+  assert.equal(validJournalDate('2024-02-29'),true);
+  assert.equal(validJournalDate('2026-02-29'),false);
+  assert.equal(validJournalDate('2026-12-08<script>'),false);
+  assert.equal(JSON.stringify(h),before);
+});
+test('dated journal results page across every matching trail rather than the five visible choices',()=>{
+  const now=Date.UTC(2026,11,8,12);
+  const h=Array.from({length:45},(_,i)=>({id:'id'+i,at:now,route:'balanced',action:'like'}));
+  const r=listeningJournal(h,[],{date:'2026-12-08',path:'balanced',page:3,now});
+  assert.equal(r.total,45);assert.equal(r.entries.length,5);assert.equal(r.start,41);
 });

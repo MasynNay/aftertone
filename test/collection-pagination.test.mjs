@@ -69,8 +69,11 @@ test('Collection renders only selected cards while keeping full-library actions'
   assert.match(page4,/Restore Backup/);
   assert.match(page4,/Export Library/);
   assert.match(page4,/CSV ↧/);
-  assert.doesNotMatch(page1,/Fixture Melody 001/);
-  assert.match(page4,/Fixture Melody 001/);
+  // Full-library Rediscovery previews are independent of the paginated grid.
+  const tiles=markup=>(markup.match(/<article class="track-tile">[\s\S]*?<\/article>/g)||[]).join('');
+  assert.doesNotMatch(tiles(page1),/Fixture Melody 001/);
+  assert.match(tiles(page4),/Fixture Melody 001/);
+  assert.match(page1,/id="rediscovery-heading"/);
 });
 
 test('search match counts are global, even when the requested page was out of range',()=>{

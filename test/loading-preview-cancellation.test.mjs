@@ -18,9 +18,10 @@ test('loading preview exposes a cancel action and accurately announces recovery'
   const view=main.slice(main.indexOf('function updatePlaybackView()'),
     main.indexOf("audio.addEventListener('timeupdate'"));
   assert.match(view,/loadingThisTrack=isLoadingAudio && activeAudioId===current\.id/);
-  assert.match(view,/button\.textContent = loadingThisTrack \? '×'/);
-  assert.match(view,/button\.setAttribute\('aria-label', loadingThisTrack \? 'Cancel loading preview'/);
-  assert.match(view,/button\.title = loadingThisTrack \? 'Cancel loading preview'/);
+  assert.match(view,/setTextIfChanged\(button,loadingThisTrack \? '×'/);
+  assert.match(view,/const label=loadingThisTrack \? 'Cancel loading preview'/);
+  assert.match(view,/if\(button.getAttribute\('aria-label'\)!==label\)button.setAttribute\('aria-label',label\)/);
+  assert.match(view,/if\(button.title!==label\)button.title=label/);
   assert.match(view,/Finding the recording… Activate Cancel loading preview to stop/);
   assert.match(view,/const loading=isLoadingAudio && activeAudioId===id/);
   assert.match(view,/const text=loading \? '× Cancel loading'/);

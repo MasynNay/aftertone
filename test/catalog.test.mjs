@@ -125,7 +125,11 @@ test('HTTP server delivers frontend and catalog without dependencies', async () 
       fetch(address), fetch(`${address}/src/taste.mjs`), fetch(`${address}/src/../app/server.mjs`),
     ]);
     assert.equal(health.status, 200);
-    assert.equal((await health.json()).status, 'ok');
+    const healthPayload = await health.json();
+    assert.equal(healthPayload.status, 'ok');
+    const { readFileSync } = await import('node:fs');
+    const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    assert.equal(healthPayload.version, packageJson.version);
     assert.equal(catalog.status, 200);
     assert.equal((await catalog.json()).count, STARTER_TRACKS.length);
     assert.equal(page.status, 200);

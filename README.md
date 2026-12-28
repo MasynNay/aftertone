@@ -14,6 +14,8 @@ Explore real music, discover outside your usual rotation, save what you love, an
 
 **Free to use · MIT licensed · No account required · Browser based**
 
+> **Project status:** AFTERTONE is intentionally paused at a stable v0.11.0 baseline while the larger unreleased development candidate is reviewed. The exact resume plan is in [the paused checkpoint](docs/development/PAUSED_CHECKPOINT.md).
+
 </div>
 
 ---
@@ -30,6 +32,10 @@ AFTERTONE isn't another playlist you scroll past. Choose a listening mode, hear 
 | **Music Duels** | Pick a winner in head-to-head track tournaments. | [Start a duel](https://aftertone.masynnay.com/demo/?view=duels) |
 
 Use **Keep** and **Pass** to guide discoveries, save favorites to your collection, import playlist ideas, explore your taste, and play Music Duels. The full browser app includes local progress backup and restore, audio volume controls and selectable themes.
+
+## Development preview
+
+The unpublished [integrated candidate (PR #131)](https://github.com/MasynNay/aftertone/pull/131) brings together Taste Evolution, Sound DNA, Discovery Trails, mobile performance and optional listening-session limits. Those features passed the combined [automated workflow](https://github.com/MasynNay/aftertone/actions/runs/48102991364). Rediscovery for replaying saved previews passed [combined automated validation](https://github.com/MasynNay/aftertone/actions/runs/48107194159). Optional Discovery Missions based on retained local choices passed [combined automated validation](https://github.com/MasynNay/aftertone/actions/runs/48209852189). A selected-goal display in the listening room passed [combined automated validation](https://github.com/MasynNay/aftertone/actions/runs/48214763587). An optional tab-only session recap passed [combined automated validation](https://github.com/MasynNay/aftertone/actions/runs/48216595676). The saved-artist discovery shortcut passed [combined automated validation](https://github.com/MasynNay/aftertone/actions/runs/48218755401). Keyboard focus, navigation stabilization and catalog outage recovery passed [combined CI](https://github.com/MasynNay/aftertone/actions/runs/48367711257). Backup restore protection is under fresh validation. See the [release acceptance matrix](docs/development/RELEASE_ACCEPTANCE.md) for outstanding gates. These changes are not represented as available on the current public deployment. Automated fixtures do not establish live playback or third-party media rights.
 
 ## Screenshots
 

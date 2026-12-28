@@ -10,6 +10,7 @@ import base64
 import re
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -590,15 +591,27 @@ def check_catalog_outage_recovery(browser, base):
         require(state["failed"] >= 1, "The test must actually exercise a provider rejection")
         require(page.locator("#listening-card").count() == 0,
                 "An unavailable provider must not invent a playable song")
+        # Compare persisted progress fields, including saved metadata
+        # and preferences, not just the two arrays used for voting.
         saved_before = page.evaluate("""() => {
             const state = JSON.parse(localStorage.getItem('aftertone:session:v1') || '{}');
-            return {favorites: state.favorites || [], history: state.history || []};
+            return {favorites: state.favorites || [], history: state.history || [],
+                    savedTracks: state.savedTracks || [], volume: state.volume,
+                    discoveryMix: state.discoveryMix, source: state.source};
         }""")
         page.evaluate("window.__aftertoneRecoveryProbe = 'same-document'")
         # Retry once while the provider is still unavailable. Keyboard focus
         # must come back to the new enabled Retry button after the card rerenders.
+        failed_before_retry = state["failed"]
         retry.focus()
         page.keyboard.press("Enter")
+        # A focus assertion alone can pass against the old button before
+        # the asynchronous request completes. Observe a fresh rejection first.
+        deadline = time.monotonic() + TIMEOUT / 1000
+        while state["failed"] <= failed_before_retry and time.monotonic() < deadline:
+            page.wait_for_timeout(50)
+        require(state["failed"] > failed_before_retry,
+                "Retry did not reach the unavailable provider")
         page.wait_for_function("""() => (
             document.querySelector('#main-content .discovery-empty-state') &&
             document.activeElement?.dataset?.action === 'load-more' &&
@@ -617,10 +630,20 @@ def check_catalog_outage_recovery(browser, base):
                 "Recovering from Deezer outage unexpectedly reloaded the whole app")
         saved_after = page.evaluate("""() => {
             const state = JSON.parse(localStorage.getItem('aftertone:session:v1') || '{}');
-            return {favorites: state.favorites || [], history: state.history || []};
+            return {favorites: state.favorites || [], history: state.history || [],
+                    savedTracks: state.savedTracks || [], volume: state.volume,
+                    discoveryMix: state.discoveryMix, source: state.source};
         }""")
         require(saved_after == saved_before,
-                "Provider outage/retry must not count as a listening vote or modify favorites")
+                "Provider outage/retry must preserve votes, saved metadata and discovery preferences")
+        # Recovery must not silently start continuous playback. The user
+        # explicitly retried catalog discovery, not the audio player.
+        require(page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
+                "Catalog retry unexpectedly started playback")
+        require(page.locator("#stop-session").is_hidden(),
+                "Catalog retry unexpectedly started a continuous listening session")
+        require(page.locator("#player").evaluate("(audio) => audio.paused"),
+                "Catalog retry left the audio element playing")
         require(not errors, "Browser exceptions during outage/retry: " + "; ".join(errors))
         print(f"PASS {browser.browser_type.name} Deezer outage -> Retry Discovery -> recovered, no reload or votes")
     except Exception:
@@ -705,6 +728,91 @@ def check_backup_restore_cross_browser(browser, base):
             'aftertone:optional-playlist:v1','aftertone:lyric-offsets:v1',
         ]
         before=page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))", keys)
+        # A separate read-only file picker must not confirm, reload, or write.
+        check_dialogs=[]
+        def record_check_dialog(dialog):
+            check_dialogs.append(dialog.message)
+            dialog.dismiss()
+        page.on("dialog",record_check_dialog)
+        try:
+            review=json.loads(json.dumps(backup))
+            review["session"]["savedTracks"][0]["title"]="Different Fixture Title"
+            review["artists"]=[]
+            check_button=page.locator('[data-action="check-progress"]')
+            check_button.focus()
+            page.locator("#progress-check-file").set_input_files({
+                "name":"check-only.json","mimeType":"application/json",
+                "buffer":json.dumps(review).encode("utf-8"),
+            })
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'nothing was restored or uploaded')""",timeout=TIMEOUT)
+            report=page.locator("#progress-backup-status").inner_text()
+            require("Valid AFTERTONE backup" in report and
+                    "Saved songs: 1 → 1 (0)" in report and
+                    "Retained favorites changing title or artist: 1" in report and
+                    "Favorite artists: 1 → 0 (-1)" in report,
+                    "Read-only review failed to disclose replacement and count warnings")
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Check Backup unexpectedly wrote local storage")
+            require(page.evaluate("document.activeElement?.dataset?.action==='check-progress'"),
+                    "Check Backup did not return keyboard focus")
+            page.locator("#progress-check-file").set_input_files({
+                "name":"check-only.json","mimeType":"application/json",
+                "buffer":b"{",
+            })
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'not valid JSON')""",timeout=TIMEOUT)
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Invalid read-only backup review changed progress")
+            require(not check_dialogs,"Read-only backup review opened a restore dialog")
+        finally:
+            page.remove_listener("dialog",record_check_dialog)
+        # A pending read must not open a destructive restore dialog after
+        # navigating away and returning. Resolve it explicitly, not by sleep.
+        stale_dialogs=[]
+        def record_stale_dialog(dialog):
+            stale_dialogs.append(dialog.message)
+            dialog.dismiss()
+        page.on("dialog",record_stale_dialog)
+        try:
+            page.evaluate("""() => {
+                window.__backupOriginalText=File.prototype.text;
+                File.prototype.text=function(){
+                    const file=this;
+                    return new Promise(resolve=>{
+                        window.__releaseBackupRead=()=>resolve(window.__backupOriginalText.call(file));
+                    });
+                };
+            }""")
+            for picker in ["#progress-backup-file","#progress-check-file"]:
+                page.locator(picker).set_input_files({
+                    "name":"pending-backup.json","mimeType":"application/json",
+                    "buffer":json.dumps(backup).encode("utf-8"),
+                })
+                page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
+                page.locator('#main-nav [data-view="taste"]').click()
+                page.locator('#main-nav [data-view="collection"]').click()
+                require(page.locator('[data-action="restore-progress"]').is_disabled(),
+                        "Backup operation unlocked while a stale file read was still pending")
+                page.evaluate("""() => {
+                    const release=window.__releaseBackupRead;
+                    delete window.__releaseBackupRead;
+                    release();
+                }""")
+                page.wait_for_function("""() => !document.querySelector(
+                    '[data-action="restore-progress"]')?.disabled""",timeout=TIMEOUT)
+                require(not page.locator('#progress-backup-status').is_visible(),
+                        "Stale backup feedback appeared after leaving Collection")
+                require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                        "Stale backup operation changed storage")
+            require(not stale_dialogs,"Stale restore opened a confirmation after navigation")
+        finally:
+            page.evaluate("""() => {
+                File.prototype.text=window.__backupOriginalText;
+                delete window.__backupOriginalText;
+                delete window.__releaseBackupRead;
+            }""")
+            page.remove_listener("dialog",record_stale_dialog)
         malformed=dict(backup)
         malformed["version"]=999
         page.locator("#progress-backup-file").set_input_files({
@@ -723,6 +831,55 @@ def check_backup_restore_cross_browser(browser, base):
             "(keys) => keys.map(k => localStorage.getItem(k))", keys)
         require(after_invalid==before,
                 "Invalid backup changed saved data before user confirmation")
+        # Exercise the real visible picker action and its native chooser, not
+        # only direct test injection into the hidden file input.
+        with page.expect_file_chooser(timeout=TIMEOUT) as chosen:
+            page.locator('[data-action="restore-progress"]').click()
+        chosen.value.set_files({
+            "name":"invalid-native-picker.json","mimeType":"application/json",
+            "buffer":b"{",
+        })
+        page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+            'not valid JSON') && document.activeElement?.dataset?.action==='restore-progress'""",
+            timeout=TIMEOUT)
+        require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                "Native invalid picker changed saved progress")
+        # While a check is pending, deliberate focus on a different control
+        # must survive completion; stale landmark focus is not the same case.
+        page.evaluate("""() => {
+            window.__backupOriginalText=File.prototype.text;
+            File.prototype.text=function(){
+                const file=this;
+                return new Promise(resolve=>{
+                    window.__releaseBackupRead=()=>resolve(window.__backupOriginalText.call(file));
+                });
+            };
+        }""")
+        try:
+            with page.expect_file_chooser(timeout=TIMEOUT) as chosen:
+                page.locator('[data-action="check-progress"]').click()
+            chosen.value.set_files({
+                "name":"focus-check.json","mimeType":"application/json",
+                "buffer":json.dumps(backup).encode("utf-8"),
+            })
+            page.wait_for_function("typeof window.__releaseBackupRead==='function'",timeout=TIMEOUT)
+            page.locator('#main-nav [data-view="taste"]').focus()
+            page.evaluate("window.__releaseBackupRead()")
+            page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+                'nothing was restored or uploaded') && !document.querySelector('[data-action="check-progress"]').disabled""",
+                timeout=TIMEOUT)
+            require(page.evaluate("document.activeElement?.dataset?.view==='taste'"),
+                    "Completed backup check stole deliberate navigation-control focus")
+            require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before,
+                    "Read-only check modified storage")
+        finally:
+            page.evaluate("""() => {
+                File.prototype.text=window.__backupOriginalText;
+                delete window.__backupOriginalText;
+                delete window.__releaseBackupRead;
+            }""")
+        # Subsequent restore tests model a user initiating the visible action.
+        page.locator('[data-action="restore-progress"]').focus()
         # Same totals, different identities: a count-only preview would hide
         # the existing song and playlist entry being replaced.
         swapped=json.loads(json.dumps(backup))
@@ -789,7 +946,34 @@ def check_backup_restore_cross_browser(browser, base):
         require(page.evaluate(
             "(keys) => keys.map(k => localStorage.getItem(k))", keys)==before_cancel,
             "Canceling restore unexpectedly modified saved progress")
-        # Repeat the same file after dismissal; the file input must be reset.
+        # Simulate a browser storage quota failure after the session key has
+        # already been written. All six actual localStorage keys must roll back.
+        page.evaluate("""() => {
+          const original=Storage.prototype.setItem;
+          window.__originalBackupSet=original;
+          let failed=false;
+          Storage.prototype.setItem=function(key,value) {
+            if(this===localStorage&&key==='aftertone:tune-lab:v1'&&!failed){
+              failed=true;throw new DOMException('Fixture quota failure','QuotaExceededError');
+            }
+            return original.call(this,key,value);
+          };
+        }""")
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.locator("#progress-backup-file").set_input_files({
+            "name":download.suggested_filename,
+            "mimeType":"application/json",
+            "buffer":json.dumps(backup).encode("utf-8"),
+        })
+        page.wait_for_function("""() => document.querySelector('#progress-backup-status')?.textContent?.includes(
+            'Your previous data was restored.')""",timeout=TIMEOUT)
+        require(page.evaluate("(keys) => keys.map(k => localStorage.getItem(k))",keys)==before_cancel,
+                "Rejected backup left partially replaced browser progress")
+        require(page.evaluate("document.activeElement?.dataset?.action==='restore-progress'"),
+                "Failed restore lost keyboard focus")
+        page.evaluate("""() => {Storage.prototype.setItem=window.__originalBackupSet;
+          delete window.__originalBackupSet;}""")
+        # Repeat the same file after failure; the file input must be reset.
         page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#progress-backup-file").set_input_files({
             "name":download.suggested_filename,
@@ -1160,6 +1344,508 @@ def check_preview_recovery_keyboard(browser, base):
 
 
 
+def check_discovery_atlas(browser, base):
+    """Observed artist/genre evidence is readable, bounded and non-mutating."""
+    context=browser.new_context(viewport={"width":320,"height":740},
+                                accept_downloads=True,service_workers="block")
+    origin=urlsplit(base).netloc
+    context.route("**/*",lambda route:route.continue_()
+                  if urlsplit(route.request.url).netloc==origin else route.abort())
+    context.route("https://api.deezer.com/**",mock_deezer)
+    page=context.new_page()
+    try:
+        page.goto(base+"/demo/",wait_until="load",timeout=TIMEOUT)
+        page.locator("#listening-card").wait_for(state="visible",timeout=TIMEOUT)
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():
+            close.first.click(timeout=TIMEOUT)
+        page.evaluate("""() => {
+            const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+            s.history=[
+                {id:'deezer:991',action:'like',artist:'Atlas Artist',genre:'Rock',title:'Atlas Song A',context:'discovery',at:Date.now()},
+                {id:'deezer:992',action:'pass',artist:'Atlas Artist',genre:'Rock',title:'Atlas Song B',context:'discovery',at:Date.now()-10*86400000},
+                {id:'deezer:993',action:'pass',artist:'Unknown artist',genre:'unknown',context:'discovery',at:Date.now()}
+            ];
+            s.favorites=[];s.savedTracks=[];
+            localStorage.setItem(key,JSON.stringify(s));
+        }""")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        close=page.locator('#modal-root button[data-modal="close"]')
+        if close.count():
+            close.first.click(timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        page.locator('#discovery-atlas-heading').wait_for(state="visible",timeout=TIMEOUT)
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
+                "Atlas invented missing evidence or lost known metadata")
+        retrospective=page.locator('.atlas-retrospective')
+        retrospective.locator('.atlas-retrospective-export summary').click()
+        retro_preview=retrospective.locator('.atlas-journey-export-preview')
+        default_report=json.loads(retro_preview.inner_text())
+        require(default_report["choices"]["total"]==3 and default_report["choices"]["keeps"]==1 and
+                default_report["choices"]["passes"]==2 and default_report["coverage"]["withBoth"]==2 and
+                "highlights" not in default_report and "lifetimeMilestones" not in default_report and
+                "Atlas Artist" not in retro_preview.inner_text() and "deezer:991" not in retro_preview.inner_text(),
+                "Default retrospective disclosed labels or miscounted evidence")
+        retro_week=retrospective.locator('[data-action="atlas-retrospective-period"][data-value="7"]')
+        retro_week.focus()
+        page.keyboard.press("Enter")
+        week_report=json.loads(retro_preview.inner_text())
+        require(week_report["choices"]["total"]==2 and week_report["scope"]["excludedChoices"]==1 and
+                retro_week.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-retrospective-period'") and
+                retrospective.locator('.atlas-retrospective-export').evaluate("(el) => el.open"),
+                "Retrospective date selection lost focus, preview, or scope")
+        labels=retrospective.locator('[data-action="atlas-retrospective-labels"]')
+        labels.click()
+        milestones=retrospective.locator('[data-action="atlas-retrospective-milestones"]')
+        milestones.click()
+        optional=json.loads(retro_preview.inner_text())
+        require(optional["highlights"]["artists"][0]["label"]=="Atlas Artist" and
+                optional["highlights"]["artists"][0]["keeps"]==1 and
+                "lifetimeMilestones" in optional and
+                "Atlas Song A" not in retro_preview.inner_text(),
+                "Optional retrospective content is incorrect or exposed track titles")
+        with page.expect_download(timeout=TIMEOUT) as download_info:
+            retrospective.locator('[data-action="atlas-retrospective-export"]').click()
+        require(json.loads(Path(download_info.value.path()).read_text(encoding="utf-8"))==optional,
+                "Downloaded retrospective diverged from reviewed snapshot")
+        labels.click()
+        milestones.click()
+        require("highlights" not in json.loads(retro_preview.inner_text()) and
+                "lifetimeMilestones" not in json.loads(retro_preview.inner_text()),
+                "Opting out did not remove optional export content")
+        require(page.locator('[data-action="atlas-period"][data-value="all"]').get_attribute("aria-pressed")=="true" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Retrospective controls changed Atlas filters or saved progress")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Retrospective introduced mobile overflow")
+        retrospective.locator('.atlas-retrospective-export summary').click()
+        card=page.locator('.atlas-connection')
+        require(card.count()==1 and '1 Keep · 1 Pass' in card.inner_text(),
+                "Atlas did not group the actual artist–genre connection")
+        card.locator('summary').focus()
+        page.keyboard.press("Enter")
+        require(card.evaluate("(el) => el.open") and
+                card.locator('.atlas-samples li').count()==2,
+                "Atlas disclosure is not keyboard operable")
+        # Trigger an unrelated same-view render without taking focus from
+        # the native Atlas disclosure (as a catalog refresh would behave).
+        page.evaluate("""() => document.querySelector('[data-action="recap-period"][data-period="all"]').click()""")
+        require(card.evaluate("(el) => el.open") and
+                page.evaluate("document.activeElement?.matches('.atlas-connection summary')"),
+                "Atlas redraw closed evidence or lost focused summary")
+        network=page.locator('.atlas-network')
+        edge=page.locator('[data-action="atlas-edge"]')
+        require(network.count()==1 and network.locator('.atlas-edge').count()==1 and edge.count()==1,
+                "Atlas graph did not match observed artist–genre evidence")
+        require(network.get_attribute("aria-hidden")=="true" and edge.get_attribute("aria-pressed")=="false",
+                "Graph lacks native equivalent interaction")
+        edge.focus()
+        page.keyboard.press("Enter")
+        require(edge.get_attribute("aria-pressed")=="true" and
+                network.locator('.atlas-edge.is-selected').count()==1 and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-edge'"),
+                "Keyboard graph selection failed to highlight or preserve focus")
+        evidence=page.locator('#atlas-edge-evidence')
+        require('1 Keep · 1 Pass' in evidence.inner_text() and
+                'Both labels retained in history: 2' in evidence.inner_text() and
+                'Atlas Song B' in evidence.inner_text(),
+                "Selected graph evidence did not match recorded choices")
+        history=page.locator('.atlas-history')
+        windows=history.locator('.atlas-history-window')
+        require(windows.count()==2 and
+                '0 Keep · 1 Pass · 0% Keep' in windows.first.inner_text() and
+                '1 Keep · 0 Pass · 100% Keep' in windows.last.inner_text(),
+                "Seven-day connection comparison overlapped or omitted recorded choices")
+        require('0 total · +1 Keep · -1 Pass' in page.locator('#atlas-history-change').inner_text(),
+                "Connection comparison delta did not match underlying votes")
+        thirty=page.locator('[data-action="atlas-history-period"][data-value="30"]')
+        thirty.focus()
+        page.keyboard.press("Enter")
+        require(thirty.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-history-period'") and
+                'No recorded choices' in windows.first.inner_text() and
+                '1 Keep · 1 Pass · 50% Keep' in windows.last.inner_text(),
+                "Thirty-day comparison did not preserve focus or show honest empty-window data")
+        require(page.locator('[data-action="atlas-period"][data-value="all"]').get_attribute("aria-pressed")=="true" and
+                page.locator('[data-action="atlas-direction"][data-value="all"]').get_attribute("aria-pressed")=="true",
+                "Connection history changed independent Atlas lenses")
+        page.locator('[data-action="atlas-history-period"][data-value="7"]').click()
+        edge.focus()
+        page.keyboard.press("Enter")
+        require(edge.get_attribute("aria-pressed")=="false" and
+                network.locator('.atlas-edge.is-selected').count()==0,
+                "Graph selection could not be cleared by keyboard")
+        require(history.count()==0,"Deselected connection retained stale comparison")
+        require(card.evaluate("(el) => el.open"),
+                "Graph selection destroyed an independently open disclosure")
+        edge.click()
+        require(edge.get_attribute("aria-pressed")=="true",
+                "Graph connection could not be selected by pointer")
+        period=page.locator('[data-action="atlas-period"][data-value="7"]')
+        period.focus()
+        page.keyboard.press("Enter")
+        require(period.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value==='7'"),
+                "Atlas date filter lost selection or keyboard focus")
+        require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                '1 Keep · 0 Pass' in card.inner_text(),
+                "Atlas week included the ten-day-old decision")
+        require(edge.get_attribute("aria-pressed")=="false" and
+                network.locator('.atlas-edge.is-selected').count()==0,
+                "Graph selection leaked into a changed date window")
+        require(history.count()==0,"Atlas lens change retained a hidden comparison")
+        edge.click()
+        require('0 Keep · 1 Pass · 0% Keep' in windows.first.inner_text(),
+                "Comparison incorrectly inherited the seven-day browsing lens")
+        edge.click()
+        direction=page.locator('[data-action="atlas-direction"][data-value="pass"]')
+        direction.focus()
+        page.keyboard.press("Enter")
+        require('0 of 1 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                card.count()==0 and direction.get_attribute("aria-pressed")=="true",
+                "Atlas Pass filter invented a connection from unknown metadata")
+        require(network.count()==0 and edge.count()==0,
+                "Graph invented an edge for an empty selection")
+        page.locator('[data-action="atlas-period"][data-value="30"]').click()
+        require('1 of 2 retained choices' in page.locator('#atlas-coverage').inner_text() and
+                '0 Keep · 1 Pass' in card.inner_text(),
+                "Atlas month did not recover the actual older Pass")
+        require(page.locator('[data-action="recap-period"][data-period="all"]').get_attribute("aria-pressed")=="true" and
+                page.locator('[data-action="journal-filter"][data-filter="all"]').get_attribute("aria-pressed")=="true",
+                "Atlas filters leaked into other Taste Map views")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        page.locator('[data-action="atlas-period"][data-value="all"]').click()
+        require('2 of 3 retained choices' in page.locator('#atlas-coverage').inner_text(),
+                "Clearing Atlas filters lost evidence")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Atlas introduced narrow-screen overflow")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Atlas browsing changed retained choices")
+        require(page.locator('[data-action="atlas-bridge"]').count()==0,
+                "Single-artist genre incorrectly offered a bridge")
+        # Add a second observed artist, then test the real bridge-to-search
+        # workflow without disturbing the graph regression fixture above.
+        page.evaluate("""() => {
+            const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+            s.history.push({id:'deezer:994',action:'pass',artist:'Atlas Bridge Artist',
+                genre:'Rock',title:'Bridge Evidence',context:'discovery',at:Date.now()});
+            localStorage.setItem(key,JSON.stringify(s));
+        }""")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        page.locator("#listening-card").wait_for(state="visible",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        bridge=page.locator('[data-action="atlas-bridge"]')
+        require(bridge.count()==1 and '2 artists · 3 choices' in bridge.inner_text(),
+                "Bridge totals did not reflect the two observed artists")
+        bridge.focus()
+        page.keyboard.press("Enter")
+        evidence=page.locator('#atlas-bridge-evidence')
+        require(bridge.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-bridge'") and
+                'Bridge Evidence' in evidence.inner_text(),
+                "Bridge selection lost evidence or keyboard focus")
+        page.locator('[data-action="atlas-direction"][data-value="like"]').click()
+        require(bridge.count()==0 and page.locator('[data-action="atlas-bridge-search"]').count()==0,
+                "Bridge kept a stale artist after filtering")
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        require(bridge.get_attribute("aria-pressed")=="false",
+                "Clearing filters unexpectedly restored a hidden bridge selection")
+        bridge.click()
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Bridge controls overflowed on a narrow screen")
+        # Build an explicitly ordered route using real bridge controls.
+        add_first=page.get_by_role("button",name="Add Atlas Artist to journey",exact=True)
+        add_second=page.get_by_role("button",name="Add Atlas Bridge Artist to journey",exact=True)
+        add_first.focus()
+        page.keyboard.press("Enter")
+        require(add_first.get_attribute("aria-disabled")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-add'") and
+                '1 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
+                "Journey addition failed to preserve focus or mark the existing stop")
+        page.keyboard.press("Enter")
+        require(page.locator('.atlas-journey-stops li').count()==1,
+                "Repeated activation added a duplicate journey stop")
+        add_second.click()
+        stops=page.locator('.atlas-journey-stops li')
+        require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Artist",
+                "Journey did not preserve insertion order")
+        completion=page.get_by_role("button",name="Completion for Atlas Bridge Artist",exact=True)
+        completion.focus()
+        page.keyboard.press("Enter")
+        require(completion.get_attribute("aria-pressed")=="true" and
+                '1 completed' in page.locator('#atlas-journey-status').inner_text() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-toggle-completed'"),
+                "Explicit completion did not update progress or retain focus")
+        earlier=page.get_by_role("button",name="Move Atlas Bridge Artist earlier",exact=True)
+        earlier.focus()
+        page.keyboard.press("Enter")
+        require(stops.first.locator('strong').inner_text()=="Atlas Bridge Artist" and
+                earlier.is_disabled() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-search'"),
+                "Reordering a stop lost its order or keyboard fallback")
+        require(stops.first.locator('[data-action="atlas-journey-toggle-completed"]').get_attribute("aria-pressed")=="true",
+                "Reordering lost the completed artist identity")
+        page.locator('.atlas-journey-export summary').click()
+        # Both exports deliberately share styling; scope by semantic panel.
+        preview=page.locator('.atlas-journey-export .atlas-journey-export-preview')
+        require(preview.count()==1 and retro_preview.count()==1,
+                "Journey and retrospective must each expose exactly one export preview")
+        expected={"format":"aftertone-journey","version":1,"stops":[
+            {"artist":"Atlas Bridge Artist","genre":"Rock","completed":True},
+            {"artist":"Atlas Artist","genre":"Rock","completed":False}]}
+        require(json.loads(preview.inner_text())==expected,
+                "Portable preview contains incorrect order or private fields")
+        with page.expect_download(timeout=TIMEOUT) as download_info:
+            page.locator('[data-action="atlas-journey-export"]').click()
+        require(json.loads(Path(download_info.value.path()).read_text(encoding="utf-8"))==expected,
+                "Downloaded journey diverged from preview")
+        completion.click()
+        require(completion.get_attribute("aria-pressed")=="false" and
+                '0 completed' in page.locator('#atlas-journey-status').inner_text() and
+                page.locator('.atlas-journey-export').evaluate("(el) => el.open") and
+                not json.loads(preview.inner_text())["stops"][0]["completed"],
+                "Completion undo failed or left a stale export preview")
+        page.locator('[data-action="atlas-direction"][data-value="like"]').click()
+        require(stops.count()==2 and page.locator('[data-action="atlas-journey-add"]').count()==0,
+                "Changing Atlas lenses deleted chosen journey stops")
+        # Clear is explicit, and Undo must preserve the exact selected order.
+        completion.click()
+        clear=page.locator('[data-action="atlas-journey-reset"]')
+        clear.focus()
+        page.keyboard.press("Enter")
+        undo=page.locator('[data-action="atlas-journey-undo-reset"]')
+        require(stops.count()==0 and undo.is_visible() and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-undo-reset'"),
+                "Clear journey lost its undo or keyboard focus")
+        page.keyboard.press("Enter")
+        require(stops.count()==2 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist" and
+                completion.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.action==='atlas-journey-reset'"),
+                "Undo clear did not restore ordered route and completion")
+        completion.click()
+        page.locator('[data-action="atlas-direction"][data-value="all"]').click()
+        bridge.click()
+        page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Journey removal changed the wrong stop")
+        require(add_first.get_attribute("aria-disabled")=="false",
+                "Removed artist could not be added again")
+        # A replacement journey must invalidate the old clear snapshot.
+        page.locator('[data-action="atlas-journey-reset"]').click()
+        add_first.click()
+        require(page.locator('[data-action="atlas-journey-undo-reset"]').count()==0 and
+                stops.first.locator('strong').inner_text()=="Atlas Artist",
+                "New route retained a stale clear undo")
+        page.get_by_role("button",name="Remove Atlas Artist from journey",exact=True).click()
+        add_second.click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Replacement route did not rebuild from explicit choices")
+        require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                "Journey introduced narrow-screen overflow")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Journey editing changed saved progress")
+        # Desktop viewport for the explicit search handoff; mobile fit was
+        # tested above. Observe requests containing this unique draft.
+        page.set_viewport_size({"width":1024,"height":800})
+        queries=[]
+        def capture_bridge_request(request):
+            url=request.url.lower()
+            if 'atlas%20bridge%20artist' in url or 'atlas+bridge+artist' in url:
+                queries.append(request.url)
+        page.on("request",capture_bridge_request)
+        journey_shortcut=page.get_by_role("button",name="Prepare journey search for Atlas Bridge Artist",exact=True)
+        journey_shortcut.focus()
+        page.keyboard.press("Enter")
+        field=page.locator('#music-search')
+        require(field.input_value()=="Atlas Bridge Artist" and
+                page.evaluate("document.activeElement?.id==='music-search'") and
+                "You are searching manually" not in page.locator('.path-explainer').inner_text() and
+                page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                not queries,
+                "Journey opened a search or started audio without explicit submission")
+        page.locator('#main-nav [data-view="taste"]').click()
+        require(stops.count()==1 and stops.first.locator('strong').inner_text()=="Atlas Bridge Artist",
+                "Journey was lost when returning from Discover")
+        require(completion.get_attribute("aria-pressed")=="false",
+                "Preparing a journey search automatically completed the stop")
+        shortcut=page.get_by_role("button",name="Prepare search for Atlas Bridge Artist",exact=True)
+        shortcut.focus()
+        page.keyboard.press("Enter")
+        field=page.locator('#music-search')
+        require(field.input_value()=="Atlas Bridge Artist" and
+                page.evaluate("document.activeElement?.id==='music-search'"),
+                "Bridge did not prepare a focused editable artist search")
+        require("You are searching manually" not in page.locator('.path-explainer').inner_text() and
+                page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                not queries,
+                "Preparing a bridge search submitted a query or started audio")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Bridge navigation changed saved choices")
+        field.press("Enter")
+        page.wait_for_function("""() => document.querySelector('.path-explainer')?.textContent
+            .includes('You are searching manually')""",timeout=TIMEOUT)
+        require(field.input_value()=="Atlas Bridge Artist",
+                "Explicit submission discarded the bridge draft")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Submitting a bridge search created an unsolicited decision")
+        page.reload(wait_until="load",timeout=TIMEOUT)
+        page.locator('#listening-card').wait_for(state="visible",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="taste"]').click()
+        require('0 of 5 stops planned' in page.locator('#atlas-journey-status').inner_text(),
+                "Tab-only journey unexpectedly persisted across reload")
+        # Measure synchronous navigation/render + forced layout on the real
+        # built page, not network loading or paint. These are synthetic local
+        # fixtures at 1k and the app's supported 5k retained-history limit.
+        page.set_viewport_size({"width":320,"height":740})
+        for size in (1000,5000):
+            page.evaluate("""size => {
+                const key='aftertone:session:v1',s=JSON.parse(localStorage.getItem(key));
+                const now=Date.now();
+                s.history=Array.from({length:size},(_,i)=>({
+                    id:'deezer:'+(8700000+i),action:i%4===0?'pass':'like',
+                    artist:'Scale Artist '+(i%100),genre:'Genre '+Math.floor(i/100),
+                    title:'Scale Song '+i,context:'discovery',at:now-(i%60)*86400000
+                }));
+                s.favorites=[];s.savedTracks=[];
+                localStorage.setItem(key,JSON.stringify(s));
+            }""",size)
+            page.reload(wait_until="load",timeout=TIMEOUT)
+            page.locator('#listening-card').wait_for(state="visible",timeout=TIMEOUT)
+            close=page.locator('#modal-root button[data-modal="close"]')
+            if close.count():close.first.click(timeout=TIMEOUT)
+            before_scale=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+            measured=page.evaluate("""() => {
+                const start=performance.now();
+                document.querySelector('#main-nav [data-view="taste"]').click();
+                const atlas=document.querySelector('.discovery-atlas');
+                const height=atlas.getBoundingClientRect().height;
+                return {ms:performance.now()-start,height,
+                    pairs:atlas.querySelectorAll('.atlas-connection').length,
+                    edges:atlas.querySelectorAll('.atlas-edge-choice').length,
+                    bridges:atlas.querySelectorAll('.atlas-bridge-choice').length,
+                    nodes:atlas.querySelectorAll('*').length};
+            }""")
+            require(measured["pairs"]==16 and measured["edges"]==8 and measured["bridges"]==6 and
+                    measured["nodes"]<500 and measured["height"]>0,
+                    f"Large history produced unbounded Atlas DOM: {measured}")
+            require(f'{size} of {size} retained choices' in page.locator('#atlas-coverage').inner_text(),
+                    f"Large history lost retained choices: {size}")
+            require(measured["ms"]<10000,
+                    f"Large-history navigation exceeded generous 10s CI guard: {measured}")
+            require(page.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),
+                    "Large history caused mobile overflow")
+            require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before_scale,
+                    "Large-history browsing changed saved state")
+            print(f"ATLAS PERF {browser.browser_type.name} history={size}: navigation+layout={measured['ms']:.1f}ms nodes={measured['nodes']}")
+        # Real theme controls apply the generated site palettes. Sample
+        # rendered text, selected controls, graph labels and focus rings.
+        page.emulate_media(reduced_motion="reduce")
+        theme_result=page.evaluate("""() => {
+            const ids=[...document.querySelectorAll('#theme-menu [data-set-theme]')].map(b=>b.dataset.setTheme);
+            const original=document.body.dataset.theme,results=[];
+            const rgb=s=>s.match(/[0-9.]+/g)?.slice(0,3).map(Number);
+            const lum=s=>rgb(s).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
+                .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+            const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+            const select=id=>{
+                document.querySelector('#theme-menu-toggle').click();
+                [...document.querySelectorAll('#theme-menu [data-set-theme]')].find(b=>b.dataset.setTheme===id).click();
+            };
+            try{
+                for(const id of ids){
+                    select(id);
+                    const atlas=document.querySelector('.discovery-atlas'),panel=getComputedStyle(atlas).backgroundColor;
+                    const selected=atlas.querySelector('[data-action="atlas-period"][aria-pressed="true"]');
+                    const button=getComputedStyle(selected);
+                    const copy=getComputedStyle(atlas.querySelector('.journal-copy'));
+                    const metric=getComputedStyle(atlas.querySelector('.atlas-retrospective-metrics span'));
+                    const svg=getComputedStyle(atlas.querySelector('.atlas-network text'));
+                    results.push({id,applied:document.body.dataset.theme===id,
+                        copy:ratio(copy.color,panel),metric:ratio(metric.color,panel),
+                        selected:ratio(button.color,button.backgroundColor),
+                        graph:ratio(svg.fill,panel)});
+                }
+            }finally{select(original);}
+            return results;
+        }""")
+        require(len(theme_result)==20 and all(t["applied"] and
+                min(t["copy"],t["metric"],t["selected"],t["graph"])>=4.5 for t in theme_result),
+                f"Atlas palette contrast failed: {theme_result}")
+        print(f"ATLAS CONTRAST {browser.browser_type.name}: 20 themes, minimum sampled text ratio={min(min(t['copy'],t['metric'],t['selected'],t['graph']) for t in theme_result):.2f}:1")
+        # Root text enlargement is not browser zoom; test text reflow
+        # separately, with all major Atlas subpanels expanded.
+        page.set_viewport_size({"width":640,"height":900})
+        page.locator('[data-action="atlas-edge"]').first.click()
+        page.locator('[data-action="atlas-bridge"]').first.click()
+        page.locator('[data-action="atlas-journey-add"]').first.click()
+        page.locator('.atlas-journey-export summary').click()
+        page.locator('.atlas-retrospective-export summary').click()
+        page.evaluate("document.documentElement.style.fontSize='200%'")
+        summary=page.locator('.atlas-retrospective-export summary')
+        # Move away and back with the keyboard, rather than relying on a
+        # scripted focus call to establish the browser's keyboard modality.
+        summary.focus()
+        page.keyboard.press("Shift+Tab")
+        require(not summary.evaluate("(el) => document.activeElement===el"),
+                "Enlarged-text export disclosure trapped keyboard focus")
+        page.keyboard.press("Tab")
+        focus=summary.evaluate("""(el) => {
+            const style=getComputedStyle(el);
+            const selected=getComputedStyle(document.querySelector('.discovery-atlas [data-action="atlas-period"][aria-pressed="true"]'));
+            return {active:document.activeElement===el,style:style.outlineStyle,
+                width:parseFloat(style.outlineWidth),color:style.outlineColor,
+                expected:selected.backgroundColor,transition:style.transitionProperty};
+        }""")
+        require(focus["active"] and focus["style"]=="solid" and focus["width"]>=2 and
+                focus["color"]==focus["expected"] and focus["transition"]=="none",
+                f"Enlarged-text export disclosure has no immediate visible keyboard focus: {focus}")
+        page.keyboard.press("Shift+Tab")
+        unfocused=summary.evaluate("(el) => ({active:document.activeElement===el,color:getComputedStyle(el).outlineColor})")
+        require(not unfocused["active"] and unfocused["color"] in ("transparent","rgba(0, 0, 0, 0)"),
+                f"Unfocused disclosure retained its focus indicator: {unfocused}")
+        page.keyboard.press("Tab")
+        require(summary.evaluate("(el) => document.activeElement===el"),
+                "Keyboard could not return to the disclosure after focus-ring check")
+        was_open=summary.evaluate("(el) => el.parentElement.open")
+        page.keyboard.press("Enter")
+        require(summary.evaluate("(el) => el.parentElement.open")!=was_open,
+                "Enlarged-text disclosure could not be toggled by keyboard")
+        page.keyboard.press("Enter")
+        require(summary.evaluate("(el) => el.parentElement.open")==was_open,
+                "Enlarged-text disclosure could not restore its expanded state")
+        enlarged=page.evaluate("""() => {
+            const atlas=document.querySelector('.discovery-atlas');
+            const bounds=atlas.getBoundingClientRect();
+            const controls=[...atlas.querySelectorAll('button,summary')].filter(e=>e.getClientRects().length);
+            return {font:parseFloat(getComputedStyle(atlas.querySelector('.journal-copy')).fontSize),
+                overflow:atlas.scrollWidth>atlas.clientWidth+2,
+                outside:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<bounds.left-2||b.right>bounds.right+2}).length};
+        }""")
+        require(enlarged["font"]>=26 and not enlarged["overflow"] and enlarged["outside"]==0,
+                f"Atlas text enlargement did not reflow: {enlarged}")
+        page.evaluate("document.documentElement.style.fontSize=''")
+        if os.environ.get("AFTERTONE_VISUAL_REVIEW")=="1" and browser.browser_type.name=="chromium":
+            ARTIFACTS.mkdir(parents=True,exist_ok=True)
+            # Capture only synthetic-data feature panels rather than an
+            # enormous full-page image of the maximum-history Taste view.
+            for width,height,suffix in [(390,844,"mobile"),(1440,900,"desktop")]:
+                page.set_viewport_size({"width":width,"height":height})
+                for selector,name in [(".atlas-graph","network"),(".atlas-journey","journey"),
+                                      (".atlas-retrospective","retrospective")]:
+                    target=page.locator(selector)
+                    require(target.is_visible(),f"Missing Atlas review panel {name}")
+                    target.screenshot(path=str(ARTIFACTS/f"atlas-{name}-{suffix}.png"),timeout=TIMEOUT)
+        print(f"PASS discovery-atlas-{browser.browser_type.name}: graph, filters, bridges, journey, retrospective, scale, themes and text enlargement")
+    except Exception:
+        screenshot(page,f"FAILED-discovery-atlas-{browser.browser_type.name}")
+        raise
+    finally:
+        context.close()
+
+
 def check_choice_keyboard_focus(browser, base):
     """Keep/Pass/Undo must not strand focus on a replaced listening card."""
     context=browser.new_context(viewport={"width":1024,"height":800},
@@ -1272,6 +1958,82 @@ def check_choice_keyboard_focus(browser, base):
         before = page.evaluate("localStorage.getItem('aftertone:session:v1')")
         require(page.locator('#discovery-profile-heading').count()==1,
                 'Discovery profile is missing')
+        for target in ["sound-dna-heading","discovery-profile-heading","discovery-atlas-heading","achievement-heading","missions-heading","recap-heading",
+                       "taste-evolution-heading","discovery-trails-heading","journal-heading"]:
+            nav=page.locator(f'.taste-navigator [data-target="{target}"]')
+            nav.focus()
+            page.keyboard.press("Enter")
+            require(page.evaluate("document.activeElement?.id")==target,
+                    f"Taste Map navigation failed to focus {target}")
+        back=page.locator('.taste-section-return button').last
+        back.focus()
+        page.keyboard.press("Enter")
+        require(page.evaluate("document.activeElement?.id")=="taste-nav-heading" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Taste Map return changed history or did not focus navigation")
+        page.set_viewport_size({"width":320,"height":740})
+        require(page.evaluate("""() => {
+            const nav=document.querySelector('.taste-navigator');
+            return nav.scrollWidth<=nav.clientWidth+2 &&
+                   document.documentElement.scrollWidth<=innerWidth+2 &&
+                   [...nav.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44);
+        }"""), "Taste Map navigator overflows or has undersized touch targets at 320px")
+        page.set_viewport_size({"width":1024,"height":800})
+
+        require(page.locator('.mission-card').count()==4 and
+                'No mission selected' in page.locator('#mission-status').inner_text(),
+                'Missions did not start as optional goals')
+        goal=page.locator('[data-action="mission-select"][data-value="five-choices"]')
+        goal.focus()
+        page.keyboard.press("Enter")
+        require('Five discoveries · 1/5' in page.locator('#mission-status').inner_text() and
+                goal.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value")=="five-choices",
+                'Mission selection lost progress or focus')
+        today=page.locator('[data-action="mission-period"][data-value="today"]')
+        today.focus()
+        page.keyboard.press("Enter")
+        require(today.get_attribute("aria-pressed")=="true" and
+                page.evaluate("document.activeElement?.dataset?.value")=="today",
+                'Mission period did not retain focus')
+        # Changing a mission period rebuilds Taste Map, but an expanded
+        # explanation belongs to the same view and should stay open.
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Sound DNA explanation did not open")
+        page.evaluate("""() => document.querySelector(
+          '[data-action="mission-period"][data-value="7"]').click()""")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Taste Map redraw collapsed the Sound DNA explanation")
+        # Explicit period selection intentionally moves focus to the period.
+        require(page.evaluate("document.activeElement?.dataset?.value")=="7",
+                "Mission period action lost its intended focus")
+        method.focus()
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open"),
+                "Sound DNA explanation did not close")
+        require('1/5' in page.locator('#mission-status').inner_text(),
+                'Mission period round-trip changed retained choice evidence')
+        page.locator('[data-action="mission-select"][data-value="none"]').click()
+        require('No mission selected' in page.locator('#mission-status').inner_text() and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Mission opt-out changed saved data')
+        require(page.locator('#sound-dna-heading').count()==1 and
+                '1 distinct recorded choice.' in page.locator('#sound-dna-status').inner_text() and
+                'Small sample' in page.locator('#sound-dna-status').inner_text(),
+                'Sound DNA did not reflect the retained Keep with sample disclosure')
+        method=page.locator('.dna-method summary')
+        method.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('.dna-method').evaluate("(element) => element.open"),
+                'Sound DNA calculation explanation did not expand by keyboard')
+        page.keyboard.press("Enter")
+        require(not page.locator('.dna-method').evaluate("(element) => element.open") and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Sound DNA browsing changed saved progress or lost native interaction')
+
         negative=page.locator('[data-action="profile-direction"][data-value="negative"]')
         negative.focus()
         page.keyboard.press("Enter")
@@ -1299,6 +2061,38 @@ def check_choice_keyboard_focus(browser, base):
                 'Achievement cabinet lost milestones')
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
                 'Achievement browsing changed saved progress')
+        trail=page.locator('.discovery-trail')
+        require(trail.count()==1 and "1 retained choice" in page.locator('#discovery-trails-status').inner_text(),
+                'Discovery Trails did not reflect the retained choice')
+        trail.locator('summary').focus()
+        page.keyboard.press("Enter")
+        require(trail.evaluate("(element) => element.open") and
+                trail.locator('.discovery-trail-entries li').count()==1,
+                'Discovery Trail did not expand by keyboard')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Discovery Trail browsing changed saved progress')
+        page.keyboard.press("Enter")
+        require(not trail.evaluate("(element) => element.open"),
+                'Discovery Trail did not collapse by keyboard')
+        trail.locator('summary').focus()
+        page.keyboard.press("Enter")
+        drill=trail.locator('[data-action="trail-journal"]')
+        date=drill.get_attribute("data-date")
+        path=drill.get_attribute("data-path")
+        drill.focus()
+        page.keyboard.press("Enter")
+        require(date in page.locator('#journal-date-scope').inner_text() and
+                page.locator('[data-action="journal-path"][aria-pressed="true"]').get_attribute("data-path")==path and
+                page.locator('.journal-entries li').count()==1 and
+                page.evaluate("document.activeElement?.id")=="journal-page-status",
+                "Trail drilldown did not apply UTC date and path or preserve focus")
+        page.locator('[data-action="journal-date-clear"]').click()
+        require(page.locator('#journal-date-scope').count()==0 and
+                page.locator('[data-action="journal-path"][aria-pressed="true"]').get_attribute("data-path")==path,
+                "Clear date unexpectedly reset the path filter")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Trail date drilldown changed saved data")
+
         journal_path = page.locator('[data-action="journal-path"]:not([data-path="all"])').first
         journal_path.focus()
         page.keyboard.press("Enter")
@@ -1311,10 +2105,23 @@ def check_choice_keyboard_focus(browser, base):
         page.keyboard.press("Enter")
         require(page.locator('[data-action="recap-period"][data-period="7"]').get_attribute("aria-pressed")=="true",
                 "Recap range did not switch")
-        require(page.locator('.recap-day').count()==7 and page.locator('.recap-data tbody tr').count()==7,
+        require(page.locator('.recap-day').count()==7 and page.locator('.listening-recap .recap-data tbody tr').count()==7,
                 "Recap activity chart/table did not change together")
         require(page.evaluate("document.activeElement?.dataset?.period")=="7",
                 "Recap date selection lost keyboard focus")
+        require(page.locator('[aria-labelledby="taste-evolution-heading"]').get_attribute("data-days")=="7",
+                "Taste Evolution did not follow the selected recap period")
+        require(page.locator('.taste-evolution-table tbody tr').count()==2 and
+                "Record choices in both periods" in page.locator('#taste-evolution-summary').inner_text(),
+                "Taste Evolution did not disclose missing comparison evidence")
+        require(page.locator('#evolution-artists-heading').count()==1 and
+                "Identify artists in both periods" in page.locator('[aria-labelledby="evolution-artists-heading"]').inner_text(),
+                "Taste Evolution invented artist overlap without previous evidence")
+        require(page.locator('#evolution-genres-heading').count()==1 and
+                "Genre details available" in page.locator('[aria-labelledby="evolution-genres-heading"]').inner_text(),
+                "Taste Evolution omitted genre coverage")
+
+
         page.locator('[data-action="recap-period"][data-period="all"]').click()
         page.locator('[data-action="recap-artist"]').first.click()
         require(page.locator('#journal-search').input_value() != "" and
@@ -1326,6 +2133,49 @@ def check_choice_keyboard_focus(browser, base):
             const s=JSON.parse(localStorage.getItem('aftertone:session:v1'));
             return s.history.length===1 && s.favorites.length===1 && !!s.history[0].title;
         }"""),"Journal browsing changed decisions or failed to retain title metadata")
+        # Mission progress must follow the existing reversible choice state.
+        page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        require('1/5' in page.locator('#active-mission-status').inner_text(),
+                'Selected goal did not follow the listener into discovery')
+        page.locator('.mission-context [data-action="open-missions"]').focus()
+        page.keyboard.press("Enter")
+        require(page.evaluate("document.activeElement?.id")=="missions-heading",
+                'Change goal did not focus the missions heading')
+        # Change goal navigates to the same selected mission. Re-selecting
+        # it must be idempotent, not an accidental clear on repeated activation.
+        selected=page.locator('[data-action="mission-select"][data-value="five-choices"]')
+        require(selected.get_attribute("aria-pressed")=="true",
+                "Change goal unexpectedly cleared the active mission")
+        selected.focus()
+        page.keyboard.press("Enter")
+        require(selected.get_attribute("aria-pressed")=="true",
+                "Repeated selection unexpectedly deselected the active mission")
+        # Retain the real pointer click regression from the Firefox failure.
+        # Assert destination and selection before attempting keyboard focus.
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('#active-mission-status').wait_for(state="visible",timeout=TIMEOUT)
+        require('1/5' in page.locator('#active-mission-status').inner_text(),
+                "Returning to Discovery lost selected mission progress")
+        page.locator('.mission-context [data-action="mission-dismiss"]').focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#active-mission-status').count()==0 and
+                page.evaluate("document.activeElement?.dataset?.action")=="open-missions" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                'Clear goal changed progress or failed to restore focus')
+        page.locator('.mission-context [data-action="open-missions"]').click()
+        page.locator('[data-action="mission-select"][data-value="five-choices"]').click()
+        page.locator('.discovery-missions [data-view="discover"]').click()
+        page.locator('#listening-card [data-action="undo"]').click()
+        page.wait_for_function("""() => JSON.parse(
+            localStorage.getItem('aftertone:session:v1')).history.length===0""",timeout=TIMEOUT)
+        require('0/5' in page.locator('#active-mission-status').inner_text(),
+                'Discovery mission context did not update after Undo')
+        page.locator('#main-nav [data-view="taste"]').click()
+        require('Five discoveries · 0/5' in page.locator('#mission-status').inner_text() and
+                page.locator('[data-mission-id="five-choices"] progress').get_attribute("value")=="0",
+                'Undo did not reverse mission progress or preserve tab-only goal')
+        page.locator('[data-action="mission-select"][data-value="none"]').click()
         require(not errors, "Browser exception during keyboard decision flow: "+"; ".join(errors))
         print(f"PASS {label}: Pass/Undo/Keep preserve keyboard context without reload")
     except Exception:
@@ -1688,6 +2538,27 @@ def check_collection_search_recovery(browser, base):
         require(page.evaluate("""() => JSON.parse(
             localStorage.getItem('aftertone:session:v1')).favorites.length""")==1,
             "Collection search changed the user's saved favorites")
+        before=page.evaluate("localStorage.getItem('aftertone:session:v1')")
+        artist=page.locator('.track-tile .tile-body > p').first.inner_text()
+        link=page.locator('.track-tile [data-action="saved-artist-search"]').first
+        link.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#music-search').input_value()==artist and
+                page.evaluate("document.activeElement?.id")=="music-search",
+                "Saved artist shortcut did not prepare an editable focused search")
+        require(page.locator('#stage-play').get_attribute("aria-label")=="Play preview" and
+                page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Saved artist shortcut started audio or changed saved state")
+        page.locator('#music-search').fill("Fixture")
+        page.locator('#music-search').press("Enter")
+        page.wait_for_function("""() => document.querySelector('#music-search')?.value==='Fixture'""",timeout=TIMEOUT)
+        page.locator('#main-nav [data-view="collection"]').click()
+        require(page.locator('#collection-search').input_value()=="Fixture" and
+                page.locator('#sort-select').input_value()=="artist" and
+                page.locator('.collection-grid .track-tile').count()==1,
+                "Artist search shortcut lost collection browsing state")
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==before,
+                "Artist search navigation changed saved progress")
         require(not errors,"Collection filter browser exception: "+"; ".join(errors))
         print(f"PASS {label}: empty search recovery, counts, sort focus, no lost favorites")
     except Exception:
@@ -2032,6 +2903,19 @@ def check_collection_genre_mood_filters(browser, base):
                 'Clicking the active quick shortcut did not clear its facet')
         require(page.evaluate("document.activeElement?.dataset?.filterValue==='rock'"),
                 'Keyboard focus was lost when unselecting the quick filter')
+        # Repeated real pointer toggles exercise the original regression.
+        for expected in ('rock','all','rock','all'):
+            quick.click()
+            require(page.locator('#collection-genre').input_value()==expected and
+                    quick.get_attribute('aria-pressed')==str(expected=='rock').lower(),
+                    'Repeated pointer shortcut activation did not toggle its facet')
+        quick.focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#collection-genre').input_value()=='rock',
+                'Keyboard quick filter did not activate')
+        page.keyboard.press("Enter")
+        require(page.locator('#collection-genre').input_value()=='all',
+                'Keyboard quick filter did not clear')
         require(page.locator('.collection-grid .track-tile').count()==40,
                 'Quick filter reset did not return to full-library browsing')
         genre=page.locator('#collection-genre')
@@ -2597,23 +3481,67 @@ def check_swipe_pointer_safety(browser, base, width):
 
     def anchor(from_right=False):
         card=page.locator("#listening-card")
+        # A neutral drag removes its inline transform, then CSS transitions the
+        # card back to rest. Wait for that transition before sampling a point;
+        # otherwise a point found under the moving card can be stale by the
+        # time Playwright sends pointerdown.
+        page.wait_for_function("""() => {
+          const card=document.querySelector('#listening-card');
+          if(!card || card.classList.contains('dragging')) return false;
+          const value=getComputedStyle(card).transform;
+          if(value==='none') return true;
+          const m=new DOMMatrixReadOnly(value);
+          return Math.abs(m.m41)<.5 && Math.abs(m.m42)<.5 &&
+            Math.abs(m.a-1)<.01 && Math.abs(m.d-1)<.01 &&
+            Math.abs(m.b)<.01 && Math.abs(m.c)<.01;
+        }""",timeout=TIMEOUT)
         card.scroll_into_view_if_needed(timeout=TIMEOUT)
-        # After a neutral drag, CSS briefly animates the card back to rest.
-        # Probe the actual element under several well-inset points instead of
-        # blindly clicking a stale box edge during that transition.
+        # Optional session controls can make the card taller than a short
+        # phone viewport, so sample the visible card area instead of assuming
+        # a handful of fixed offsets from its top will include safe text.
         found=page.evaluate("""(fromRight) => {
           const card=document.querySelector('#listening-card');
           const r=card.getBoundingClientRect();
-          const xs=fromRight?[r.right-45,r.right-65,r.right-30]:
-                              [r.left+45,r.left+65,r.left+30];
-          const ys=[r.top+85,r.top+115,r.top+180,r.top+240,r.top+45];
-          for(const y of ys) {
-            if(y<35 || y>innerHeight-95)continue;
+          // Prefer the non-interactive side margin of the record visual. On a
+          // short phone viewport, arbitrary card sampling can land on the
+          // title and select text instead of exercising the swipe gesture.
+          const visual=card.querySelector('.record-visual');
+          const visualRect=visual?.getBoundingClientRect();
+          if(visualRect && visualRect.width>48 && visualRect.height>48) {
+            const x=fromRight?visualRect.right-18:visualRect.left+18;
+            for(const fraction of [.5,.35,.65]) {
+              const y=visualRect.top+visualRect.height*fraction;
+              if(x<5 || x>innerWidth-5 || y<35 || y>innerHeight-35)continue;
+              const hit=document.elementFromPoint(x,y);
+              if(card.contains(hit) &&
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
+                return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
+            }
+          }
+          const xs=fromRight
+            ? [r.right-45,r.right-65,r.right-30,r.left+r.width*.68,r.left+r.width*.5]
+            : [r.left+45,r.left+65,r.left+30,r.left+r.width*.32,r.left+r.width*.5];
+          const ys=[];
+          const top=Math.max(r.top+18,35);
+          const bottom=Math.min(r.bottom-18,innerHeight-35);
+          if(bottom>=top) {
+            for(const fraction of [.12,.22,.32,.42,.52,.62,.72,.82,.92])
+              ys.push(top+(bottom-top)*fraction);
+          }
+          const identity=card.querySelector('.track-identity p');
+          const identityRect=identity?.getBoundingClientRect();
+          if(identityRect && identityRect.width && identityRect.height &&
+             identityRect.bottom>=35 && identityRect.top<=innerHeight-35)
+            ys.push(identityRect.top+identityRect.height/2);
+          // Keep the original probes as a fallback for alternate card layouts.
+          ys.push(r.top+85,r.top+115,r.top+180,r.top+240,r.top+45);
+          for(const y of [...new Set(ys.map(Math.round))]) {
+            if(y<35 || y>innerHeight-35)continue;
             for(const x of xs) {
               if(x<5 || x>innerWidth-5)continue;
               const hit=document.elementFromPoint(x,y);
               if(card.contains(hit) &&
-                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable]'))
+                 !hit?.closest('button,input,select,textarea,a,label,img,[draggable],[data-volume-slider]'))
                 return {x,y,box:{x:r.left,y:r.top,width:r.width,height:r.height}};
             }
           }
@@ -2698,8 +3626,11 @@ def check_swipe_pointer_safety(browser, base, width):
         require(not page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging') || Boolean(card.style.transform)"),
             "Vertical scroll gesture left stale swipe animation")
+        page.evaluate("window.getSelection()?.removeAllRanges()")
         drag(59,0)
         require(progress()==before,"Below-threshold horizontal drag rated a song")
+        require(page.evaluate("() => !window.getSelection() || window.getSelection().isCollapsed"),
+                "Horizontal card movement selected track text")
 
         # Cancel a genuine, primary mouse drag by simulating a browser pointer
         # cancellation (as happens when the OS takes over touch scrolling).
@@ -2711,6 +3642,9 @@ def check_swipe_pointer_safety(browser, base, width):
         }""")
         page.mouse.move(x,y)
         page.mouse.down()
+        require(page.locator("#listening-card").evaluate(
+            "(card)=>card.classList.contains('swipe-pending')"),
+            "Primary pointerdown did not activate the swipe selection guard")
         page.mouse.move(x+105,y,steps=6)
         require(page.locator("#listening-card").evaluate(
             "(card)=>card.classList.contains('dragging')"),
@@ -2723,8 +3657,8 @@ def check_swipe_pointer_safety(browser, base, width):
         page.mouse.up()
         require(progress()==before,"Canceled drag recorded a listening vote")
         require(page.locator("#listening-card").evaluate(
-            "(card)=>!card.classList.contains('dragging') && !card.style.transform"),
-            "Pointer cancellation left a transformed card")
+            "(card)=>!card.classList.contains('dragging') && !card.classList.contains('swipe-pending') && !card.style.transform"),
+            "Pointer cancellation left a transformed card or selection guard")
 
         # Pointer capture keeps the release reliable even just outside the
         # card's right edge, while still counting exactly one intentional Keep.
@@ -4565,6 +5499,26 @@ def check_collection_preview_a11y_and_timeupdate(browser, base):
         page.locator('[data-action="saved-playback-stop"]').click()
         require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==snapshot,
                 'Saved playback or Smart Mix changed progress')
+        require(page.locator('.rediscovery-plan').count()==3 and
+                page.locator('[data-rediscovery="unfamiliar-keeps"]').is_disabled(),
+                'Rediscovery invented unfamiliar evidence')
+        first_keeps=page.locator('[data-rediscovery="first-keeps"]')
+        first_keeps.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("""() => document.querySelector('#saved-playback-toggle')?.textContent==='Pause'""",timeout=TIMEOUT)
+        require(page.locator('#saved-playback-title').inner_text()=='Fixture Melody 01' and
+                'First Keeps · 1 of 10' in page.locator('#saved-playback-status').inner_text(),
+                'Rediscovery did not honor bounded saved order')
+        page.locator('#saved-playback-next').click()
+        page.wait_for_function("""() => document.querySelector('#saved-playback-title')?.textContent==='Fixture Melody 02' &&
+          document.querySelector('#saved-playback-toggle')?.textContent==='Pause'""",timeout=TIMEOUT)
+        page.locator('[data-action="saved-playback-stop"]').click()
+        require(page.evaluate("document.activeElement?.dataset?.rediscovery")=="first-keeps" and
+                not page.locator('#saved-playback-panel').is_visible(),
+                'Rediscovery stop did not restore focus or close player')
+        require(page.evaluate("localStorage.getItem('aftertone:session:v1')")==snapshot,
+                'Rediscovery playback manufactured choices or changed saved songs')
+
         
         # Pending browser playback should announce Cancel, then restore Listen
         # after a second activation without affecting saved history.
@@ -6083,6 +7037,12 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
               return {history:s.history||[],favorites:s.favorites||[]};
             }""")
         before=choices()
+        require(page.locator('#session-recap-metrics').is_hidden(),"Recap was not opt-in")
+        page.locator('#session-recap-toggle').focus()
+        page.keyboard.press("Enter")
+        require(page.locator('#session-recap-metrics').is_visible() and
+                page.evaluate("document.activeElement?.id")=="session-recap-toggle",
+                "Recap start lost focus")
         original=page.locator("#listening-card").get_attribute("aria-label")
         mode=page.locator('#preview-mode')
         require(mode.get_attribute("aria-pressed")=="true","Continuous listening default changed")
@@ -6117,7 +7077,61 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
                 page.locator("#stage-play").get_attribute("aria-label")=="Play preview",
                 "Revisiting started audio or lost focus")
         require(choices()==before,"Neutral navigation recorded a choice")
+        require(page.locator('#session-recap-automatic').inner_text()=="0" and
+                page.locator('#session-recap-next').inner_text()=="1",
+                "Recap conflated single preview/revisit with automatic completion or explicit Next")
         mode.click()
+        # Exercise the real controller at the finite budget boundary using
+        # the same synthetic media/provider fixtures as the quota test.
+        budget=page.locator('#preview-budget')
+        require(budget.input_value()=="0","Default automatic preview budget is not unlimited")
+        budget.select_option("5")
+        require(page.locator('#stage-play').get_attribute("aria-label")=="Play preview",
+                "Selecting a budget unexpectedly started playback")
+        page.locator("#stage-play").click()
+        for completed in range(1,6):
+            page.wait_for_function("""() =>
+              document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+            """,timeout=TIMEOUT)
+            current_song=page.locator("#listening-card").get_attribute("aria-label")
+            # Actual automatic track replacement must not steal focus from
+            # song-independent recap or goal controls.
+            auxiliary=page.locator('#session-recap-reset') if completed%2 else page.locator('.mission-context [data-action="open-missions"]')
+            auxiliary.focus()
+            page.evaluate("""() => {
+              const audio=document.querySelector('#player');
+              audio.currentTime=22;
+              audio.dispatchEvent(new Event('timeupdate'));
+            }""")
+            if completed<5:
+                page.wait_for_function("""previous =>
+                  document.querySelector('#listening-card')?.getAttribute('aria-label')!==previous &&
+                  document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+                """,arg=current_song,timeout=TIMEOUT)
+                require(f"{completed} of 5" in page.locator('#preview-budget-status').inner_text(),
+                        "Completed clip budget failed to advance exactly once")
+            else:
+                require(page.locator("#listening-card").get_attribute("aria-label")==current_song and
+                        page.locator("#stop-session").is_hidden() and
+                        "Limit reached" in page.locator('#preview-budget-status').inner_text(),
+                        "Fifth completed clip did not hold the final unrated song")
+            require(auxiliary.evaluate("(element) => document.activeElement===element"),
+                    "Automatic preview completion lost auxiliary control focus")
+        require(choices()==before,"Automatic preview budget manufactured votes")
+        require(page.locator('#session-recap-automatic').inner_text()=="5" and
+                page.locator('#session-recap-keeps').inner_text()=="0" and
+                page.locator('#session-recap-passes').inner_text()=="0",
+                "Recap did not distinguish five automatic completions from votes")
+        page.locator("#stage-play").click()
+        page.wait_for_function("""() =>
+          document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
+        """,timeout=TIMEOUT)
+        require("0 of 5" in page.locator('#preview-budget-status').inner_text(),
+                "Manual restart did not reset the preview count")
+        page.locator("#stop-session").click()
+        budget.select_option("0")
+        require("Unlimited" in page.locator('#preview-budget-status').inner_text() and choices()==before,
+                "Returning to unlimited modified choices")
         page.locator("#stage-play").click()
         page.wait_for_function("""() =>
           document.querySelector('#stage-play')?.getAttribute('aria-label')==='Pause preview'
@@ -6155,6 +7169,19 @@ def check_autoplay_quota_holds_unheard_song(browser, base):
         require(page.locator("#listening-card").get_attribute("aria-label")==second,
                 "Deliberate Retry Preview changed the selected song")
         require(choices()==after,"Retrying a quota-limited preview recorded an unintended vote")
+        require(page.locator('#session-recap-passes').inner_text()=="1" and
+                page.locator('#session-recap-unavailable').inner_text()=="0",
+                "Recap counted failed playback or missed the committed Pass")
+        page.locator('#listening-card [data-action="undo"]').click()
+        page.wait_for_function("""() => document.querySelector('#session-recap-passes')?.textContent==='0'""",timeout=TIMEOUT)
+        require(choices()==before,"Undo did not restore original decisions")
+        page.locator('#session-recap-reset').click()
+        require(page.locator('#session-recap-automatic').inner_text()=="0" and
+                page.locator('#session-recap-next').inner_text()=="0" and choices()==before,
+                "Recap reset changed saved decisions or retained counters")
+        page.locator('#session-recap-toggle').click()
+        require(page.locator('#session-recap-metrics').is_hidden() and choices()==before,
+                "Recap opt-out did not discard the counters")
         require(not errors,"Autoplay quota browser errors: "+"; ".join(errors))
         print(f"PASS {label}: quota stops autoplay, holds next song and permits deliberate retry")
     except Exception:
@@ -6191,6 +7218,7 @@ def firefox_main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
             check_duels_keyboard_continuity(browser, base)
@@ -6258,6 +7286,7 @@ def main():
             check_main_play_retries_terminal_media_error(browser, base)
             check_media_error_refresh_cancellation(browser, base)
             check_modal_interrupts_pending_preview(browser, base)
+            check_discovery_atlas(browser, base)
             check_choice_keyboard_focus(browser, base)
             check_tune_lab_keyboard_continuity(browser, base)
             check_duels_keyboard_continuity(browser, base)

@@ -69,7 +69,7 @@ test('controller skips failed shared previews without writing ratings or changin
   const body=main.slice(begin,end);
   assert.match(body,/failedAudioId !== current\.id/);
   assert.match(body,/challengeSkippedIds\.add\(current\.id\)/);
-  assert.match(body,/else unvotedPreviews\.add\(current\.id\)/);
+  assert.match(body,/if\(challengeIds.length\)\s*\{[\s\S]*?challengeSkippedIds\.add\(current\.id\);\s*\}\s*else\s*\{\s*unvotedPreviews\.add\(current\.id\);\s*sessionRecap=noteRecapEvent\(sessionRecap,'unavailable'\);/);
   assert.doesNotMatch(body,/recordChoice|recordDecision|history\.replaceState|persist\(\)/);
   assert.match(body,/chooseNext\(\)/);
   assert.match(body,/main\.querySelector\('\[data-action="exit-challenge"\]'\)/);

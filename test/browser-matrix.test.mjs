@@ -224,8 +224,14 @@ test('CI caches only the exact pinned Linux browser engines without removing dep
     workflow.indexOf('Install Playwright, Chromium and Firefox'),
     'Browser cache restoration must happen before downloading the pinned browsers');
   assert.match(workflow,/runs-on: ubuntu-24\.04/);
-  assert.match(workflow,/if: github\.event_name != 'pull_request'/,
-    'Pages uploads and production deployment must stay gated separately');
+  const uploadGate=/^[ \t]+- name: Upload GitHub Pages artifact\r?\n[ \t]+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'[ \t]*\r?$/m;
+  const deployGate=/^  deploy:\r?\n[ \t]+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'[ \t]*\r?$/m;
+  assert.match(workflow,uploadGate,'Pages artifact uploads must be limited to main outside pull requests');
+  assert.match(workflow,deployGate,'Production deployment must independently be limited to main outside pull requests');
+  // A permissive expression must not pass just because it starts with the expected guard.
+  const weakened=workflow.replaceAll("github.event_name != 'pull_request'","github.event_name != 'pull_request' || true");
+  assert.doesNotMatch(weakened,uploadGate);
+  assert.doesNotMatch(weakened,deployGate);
 });
 
 
