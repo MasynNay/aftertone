@@ -21,6 +21,8 @@ import { Readable } from 'node:stream';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = resolve(ROOT, 'public');
+const PACKAGE = JSON.parse(await readFile(resolve(ROOT, '../package.json'), 'utf8'));
+const APP_VERSION = String(PACKAGE.version || '0.0.0');
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'], ['.mjs', 'text/javascript; charset=utf-8'],
@@ -173,7 +175,7 @@ async function proxyAudius(req, res, id, fetcher = fetch) {
 async function route(req, res, fetcher = fetch) {
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
-  if (url.pathname === '/api/health') return json(res, 200, { status: 'ok', name: 'Aftertone', version: '0.10.1' });
+  if (url.pathname === '/api/health') return json(res, 200, { status: 'ok', name: 'Aftertone', version: APP_VERSION });
   if (url.pathname === '/api/catalog') return json(res, 200, catalog());
   if (url.pathname === '/api/playlist-link') {
     try { return json(res, 200, await importPlaylistLink(url.searchParams.get('url') || '', fetcher)); }
