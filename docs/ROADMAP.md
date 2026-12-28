@@ -1,3 +1,7 @@
+## Paused checkpoint — December 27, 2026
+
+Development is intentionally paused. The stable public baseline remains `main` at `7f09b5f` with formal release **v0.11.0**. Draft [PR #131](https://github.com/MasynNay/aftertone/pull/131) (`integration/taste-map-v013`) is the consolidated candidate for the later Taste Map, Discovery Atlas, recap, Rediscovery, backup-confidence, indexing and accessibility/performance work. Its exact pre-checkpoint head `bb540f0` passed [Actions 51401366705](https://github.com/MasynNay/aftertone/actions/runs/51401366705) and local `npm run check` passed 657 tests; it is not a release and has not been manually or rights verified. Use [`docs/development/PAUSED_CHECKPOINT.md`](development/PAUSED_CHECKPOINT.md) as the resume plan. Keep issues [#2](https://github.com/MasynNay/aftertone/issues/2), [#3](https://github.com/MasynNay/aftertone/issues/3), and [#7](https://github.com/MasynNay/aftertone/issues/7) open.
+
 ## December 11 release focus correction
 
 - Exact head `b0fb641` passed 621/621 Node tests and static build in [48842660312](https://github.com/MasynNay/aftertone/actions/runs/48842660312), but Chromium stopped at the invalid restore focus assertion before Firefox. The prior test navigated away and back, leaving focus on the named main landmark; the backup completion only handled body/action focus.
